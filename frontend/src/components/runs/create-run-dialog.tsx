@@ -79,6 +79,7 @@ export function CreateRunDialog({
   const [mode, setMode] = useState<Mode>("suite");
   const [suiteId, setSuiteId] = useState<number | undefined>(context.suiteId);
   const [sectionIds, setSectionIds] = useState<Set<number>>(new Set());
+  const [smokeOnly, setSmokeOnly] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -88,6 +89,7 @@ export function CreateRunDialog({
     setMode(hasSelected ? "selected" : hasView ? "view" : "suite");
     setSuiteId(context.suiteId);
     setSectionIds(new Set());
+    setSmokeOnly(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -147,7 +149,12 @@ export function CreateRunDialog({
     }
     setBusy(true);
     try {
-      const run = await api.createRun(projectId, { name: name.trim(), description, ...selection() });
+      const run = await api.createRun(projectId, {
+        name: name.trim(),
+        description,
+        ...selection(),
+        ...(smokeOnly ? { role_tag: "smoke" } : {}),
+      });
       qc.invalidateQueries({ queryKey: ["runs", projectId] });
       qc.invalidateQueries({ queryKey: ["projects"] });
       toast.success(`Run created with ${run.stats.total} cases`);
@@ -233,6 +240,20 @@ export function CreateRunDialog({
               )}
             </div>
           )}
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-sm">
+            <Checkbox
+              checked={smokeOnly}
+              onCheckedChange={(v) => setSmokeOnly(v === true)}
+              className="mt-0.5"
+              aria-label="Smoke only"
+            />
+            <span className="grid gap-0.5">
+              <span>Smoke only</span>
+              <span className="text-xs text-muted-foreground">
+                Only the smoke cases among these, each in the roles it is a smoke test for.
+              </span>
+            </span>
+          </label>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

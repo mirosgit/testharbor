@@ -86,7 +86,7 @@ export default function ConnectAutotestsPage() {
           >
             <ArrowLeft className="size-4" /> Autotests
           </Link>
-          <h1 className="text-xl font-semibold">Connect autotests</h1>
+          <h1 className="text-xl font-medium">Connect autotests</h1>
           <p className="text-sm text-muted-foreground">
             A small agent, <code>testcli</code>, runs on a machine with your tests: your laptop or a server. It
             picks up the runs people start here, runs the tests and sends the results back. TestHarbor never sends it

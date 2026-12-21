@@ -118,7 +118,9 @@ Copy `.env.example` to `.env` and adjust the values. Compose picks the file up a
 | `DB_PASSWORD` | `testharbor` | Postgres password. Only applied when the database volume is first created |
 | `SEED_DEMO` | `true` | Creates the demo project when the database is empty |
 | `FRONTEND_PORT` / `BACKEND_PORT` / `DB_PORT` | `3000` / `8000` / `5433` | Host ports for local use |
+| `REPORTS_URL` | `http://127.0.0.1:<FRONTEND_PORT>` | Runs' HTML reports open on this second origin, so Playwright's trace viewer works. Locally, open TestHarbor itself at `localhost`. Empty: reports stay sandboxed on TestHarbor's origin and traces only download |
 | `DOMAIN` | — | Production only: the domain Caddy serves over HTTPS |
+| `REPORTS_DOMAIN` | — | Production only: the reports' domain (`REPORTS_URL`'s host) |
 
 User accounts are not configured through environment variables. Create admins with
 `python -m app.manage create-admin`, and invite everyone else from the UI.

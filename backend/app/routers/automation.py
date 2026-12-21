@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentPrincipal, Principal, generate_token, hash_token, require_session
@@ -16,6 +16,7 @@ from app.models import (
     ApiToken,
     AutomationStatus,
     Project,
+    RunCase,
     RunSource,
     Section,
     Suite,
@@ -33,7 +34,7 @@ from app.schemas import (
     UnmatchedTest,
     unsafe_automation_key,
 )
-from app.services import ensure_open, get_or_404, next_case_position, record_result
+from app.services import ensure_open, get_or_404, in_scope, next_case_position, record_result
 
 router = APIRouter(prefix="/api", tags=["automation"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -71,12 +72,29 @@ async def create_token(body: TokenIn, principal: SessionPrincipal, session: Sess
     return TokenCreated(**out.model_dump(), token=token)
 
 
+@router.delete("/tokens/revoked")
+async def delete_revoked_tokens(principal: SessionPrincipal, session: Session) -> dict[str, int]:
+    """Remove revoked tokens from the list: yours, or everyone's for an admin."""
+    stmt = delete(ApiToken).where(ApiToken.revoked_at.is_not(None))
+    if not principal.is_admin:
+        stmt = stmt.where(ApiToken.user_id == principal.user.id)
+    result = await session.execute(stmt)
+    await session.commit()
+    return {"deleted": result.rowcount or 0}
+
+
 @router.delete("/tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_token(token_id: int, principal: SessionPrincipal, session: Session) -> None:
+async def revoke_token(
+    token_id: int, principal: SessionPrincipal, session: Session,
+    purge: Annotated[bool, Query(description="Delete the token instead of only revoking it")] = False,
+) -> None:
     api_token = await get_or_404(session, ApiToken, token_id)
     if api_token.user_id != principal.user.id and not principal.is_admin:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"ApiToken {token_id} not found")
-    if api_token.revoked_at is None:
+    if purge:
+        await session.delete(api_token)
+        await session.commit()
+    elif api_token.revoked_at is None:
         api_token.revoked_at = datetime.now(UTC)
         await session.commit()
 
@@ -238,10 +256,19 @@ async def import_junit(
         )
         unmatched.append(UnmatchedTest(name=t.name, classname=t.classname, reason=reason))
 
+    # The roles each case covers in this run (a smoke run: only its smoke roles; None: all).
+    scopes: dict[int, list[str] | None] = dict(
+        (await session.execute(
+            select(RunCase.case_id, RunCase.roles).where(RunCase.run_id == run.id, RunCase.case_id.in_(list(pending)))
+        )).tuples().all()
+    ) if pending else {}
     statuses: Counter[str] = Counter()
     for case_id, results in pending.items():
-        # Worst status last, so it becomes the case's current status in the run.
-        for t in sorted(results, key=lambda r: STATUS_SEVERITY[r.status]):
+        roles = scopes.get(case_id)
+        # Results in roles the run doesn't cover only go into the history. Of the others the worst comes last,
+        # so it becomes the case's current status in the run.
+        ordered = sorted(results, key=lambda r: (in_scope(roles, r.config()), STATUS_SEVERITY[r.status]))
+        for t in ordered:
             await record_result(session, run.id, ResultIn(
                 case_id=case_id,
                 status=t.status,
@@ -251,7 +278,7 @@ async def import_junit(
                 comment=t.display_name if len(results) > 1 else None,
                 report_link=t.report_link(),
                 config=t.config(),
-            ), principal.user.id)
+            ), principal.user.id, sets_status=in_scope(roles, t.config()))
             statuses[t.status.value] += 1
 
     await session.commit()

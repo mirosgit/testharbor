@@ -92,6 +92,8 @@ async def rename_role(project_id: int, body: RoleRename, session: Session) -> Pr
     for case in cases:
         if any(r.lower() == same for r in case.roles):
             case.roles = swap(case.roles)
+        if any(r.lower() == same for roles in (case.tag_roles or {}).values() for r in roles):
+            case.tag_roles = {tag: swap(roles) for tag, roles in case.tag_roles.items()}
     await session.commit()
     return (await _with_counts(session, project_id))[0]
 

@@ -67,7 +67,7 @@ export default function InvitePage() {
         ) : (
           <form onSubmit={submit} className="grid gap-4">
             <div>
-              <h1 className="text-lg font-semibold">{isReset ? "Set a new password" : "Create your account"}</h1>
+              <h1 className="text-lg font-medium">{isReset ? "Set a new password" : "Create your account"}</h1>
               <p className="text-sm text-muted-foreground">
                 {isReset ? `For ${info.name ?? info.email}` : `You were invited as ${info.role}.`}
               </p>

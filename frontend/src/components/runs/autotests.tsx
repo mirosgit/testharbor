@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -124,6 +125,8 @@ export function RunAutotestsDialog({
   // Tests picked from the agent's catalog ("Choose tests"); the ids are their cases.
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [name, setName] = useState("");
+  // Only the smoke cases of the chosen ones, each in the roles it is a smoke test for.
+  const [smokeOnly, setSmokeOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const runRef = useRef<HTMLButtonElement>(null);
   const { data: agents } = useQuery({
@@ -140,6 +143,7 @@ export function RunAutotestsDialog({
     if (!open) return;
     setScope(initialScope ?? (selectedCount ? "selected" : "all"));
     setPicked(new Set());
+    setSmokeOnly(false);
     setName(`Autotests ${new Date().toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -204,6 +208,7 @@ export function RunAutotestsDialog({
                   ? untestedIds
                   : [],
         only_failed: scope === "failed",
+        ...(smokeOnly && scope !== "all" ? { role_tag: "smoke" } : {}),
         params: runOptions.length ? params : {},
       });
       if (runOptions.length) rememberParams(projectId, params);
@@ -286,6 +291,22 @@ export function RunAutotestsDialog({
               listClassName="max-h-72"
               onSynced={() => qc.invalidateQueries({ queryKey: ["cases"] })}
             />
+          )}
+          {scope !== "all" && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-sm">
+              <Checkbox
+                checked={smokeOnly}
+                onCheckedChange={(v) => setSmokeOnly(v === true)}
+                className="mt-0.5"
+                aria-label="Smoke only"
+              />
+              <span className="grid gap-0.5">
+                <span>Smoke only</span>
+                <span className="text-xs text-muted-foreground">
+                  Only the smoke cases among these, each run in the roles it is a smoke test for.
+                </span>
+              </span>
+            </label>
           )}
           {runOptions.length > 0 && (
             <RunOptionsForm options={runOptions} value={params} onChange={setParams} />

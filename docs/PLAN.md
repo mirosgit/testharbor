@@ -42,7 +42,7 @@ Enums:
 3. **Frontend core.** Login, project list, suite page with the section tree on the left and the case list on the right, dnd-kit drag of cases onto sections, case editor (steps table with add/reorder/delete, markdown textarea with preview), filter bar.
 4. **Manual runs.** Create a run from a whole suite, chosen sections, or the current filter. Run page has a progress bar and counts, per-case status and comment, and result history in a side panel. A case page shows its run history. Runs can be closed.
 5. **Automation.**
-   - API tokens: create, show once, revoke.
+   - API tokens: create, show once, revoke, delete.
    - `POST /api/projects/{id}/runs/import-junit`, with the mapping logic.
    - `testcli upload`.
    - pytest plugin (`@pytest.mark.case("C142")`).
@@ -493,3 +493,80 @@ A case is sometimes forgotten when a run is created. `POST /api/runs/{id}/cases`
 - **Phone width.** The run header's actions wrap below the title instead of widening the page. Before, they pushed the stats card past the screen edge. In case rows, the title wraps on phones (it was cut to a letter or two), and the priority badge shows from `sm` up.
 - **Tests.** An e2e test creates a run with one case and adds a forgotten one through search. It checks the New mark and Execute from the toast. Then it adds an automated case with Add & run autotests and checks that the claimed job carries just that test's key. Finally it checks that a closed run offers no **Add cases**.
 
+## Deleting API tokens
+
+Revoked tokens stayed in the list forever, and every e2e run left one behind.
+
+- **API.** `DELETE /api/tokens/{id}?purge=true` deletes a token, active or revoked. Without `purge` it only revokes, as before. `DELETE /api/tokens/revoked` deletes your revoked tokens (an admin's: everyone's) and returns `{"deleted": n}`.
+- **UI.** Settings › API tokens: a revoked token has a delete button, and **Delete revoked (N)** clears them all after a confirmation. On phones the header buttons wrap under the text, and a row shows only "Used …" under the name.
+- **e2e.** The teardown deletes its `e2e` tokens instead of revoking them.
+
+## Section tree: long names
+
+- **Names wrap** instead of being cut with an ellipsis, and the full name is the button's tooltip. The chevron, the count and the ⋯ button line up with the first line.
+- **No jumping on hover.** The count and the ⋯ button share one grid cell as wide as the wider of the two, so showing the button never takes room from the name (it used to re-wrap the name and shift the rows below). The button fades in on hover or keyboard focus.
+- **Resizable panel.** Drag the sections panel's right edge (`components/cases/sidebar-resize.tsx`): 220–640 px and never more than 60% of the window. Arrow keys move it by 16 px when the handle has focus; double-click or Home resets it to 280 px. The width is kept per browser in `localStorage` (`th.casesSidebarWidth`).
+- **Smooth drag.** While dragging, the handle only sets `--sidebar-w` on the grid; React state (and the page re-render) changes once, on release.
+
+## Smoke runs per role (migration 0014)
+
+A test that runs in several roles can be a smoke test in some of them only (a scenario outline whose smoke
+examples are for one role). Before, the catalog flattened the tags, so the whole case looked like smoke and a
+smoke run ran it in every role.
+
+- **Data.** `test_cases.tag_roles` (JSONB, `{"smoke": ["Admin"]}`): the tags that hold for some roles only. A tag
+  only in `tags` holds for all. `run_cases.roles` (`varchar[]`, null = all): the roles of the case the run covers.
+- **Catalog.** Tests may carry `tag_roles`; it follows the test like `tags`, with roles in the project's spelling.
+  A change of `tag_roles` alone doesn't send the case back to Pending review. Renaming a role renames it there too.
+- **Runs.** `role_tag` on run creation, on adding cases and on starting autotests keeps the cases with that tag
+  (in `tags` or `tag_roles`), each with `roles` = the tag's roles (null for a plain tag). `roles_for_tag` drops
+  roles the case no longer has. Adding a case again without a tag widens it to all roles; a job on an existing
+  run never changes the roles of cases already in it, so a rerun of a smoke run stays one.
+- **Status.** On import a result counts for the status only if its `config` is one of the run case's roles (or
+  it has no config). Others are kept in the history. They are recorded first, so the latest result shown is
+  one that counts.
+- **Agents.** The claim answer has `cases: [{id, key, roles}]`; the agent writes
+  `"roles": {"<automation key>": [roles]}` into `TESTHARBOR_SELECTION` for the cases limited to some roles.
+- **UI.** The case card shows such tags as `smoke · Admin`. **Smoke only** in the new-run and Run autotests
+  dialogs sends `role_tag: "smoke"`. A run row shows the roles it covers, and the execute panel explains them.
+- **Tests.** `backend/tests/test_role_tags.py` (catalog, run scope, status, jobs, rename), a CLI test for the
+  selection file, and an e2e test from the catalog to the agent's claim.
+
+
+## Reports on their own origin (Playwright traces)
+
+Playwright's trace viewer (`trace/index.html?trace=…` inside the HTML report) registers a service worker, which a
+sandboxed opaque origin can't do, so traces in stored reports never opened.
+
+- **`REPORTS_URL`** (dev default `http://127.0.0.1:<FRONTEND_PORT>`: another origin and another site than
+  `localhost`; prod `https://<REPORTS_DOMAIN>`, a Caddy site that passes on only `/r/*` to the backend). Empty keeps
+  the old behaviour.
+- **Serving.** `/r/…` on any other host redirects there (307, path and query kept), so stored links keep working.
+  On that host the CSP is the same sandbox plus `allow-same-origin`. The host is the request's `X-Forwarded-Host`
+  (set by Next's rewrite and Caddy) or `Host`.
+- **Nothing else on that origin.** `OriginGuard` (`main.py`) answers 404 to anything but `/r/` there, and
+  `proxy.ts` to every page (its matcher now covers `/login` and `/invite/…`, let through in code). So a report has
+  no session and no API to reach, which is what the opaque origin guaranteed before. Reports do share that origin's
+  storage with each other; a service worker's scope is limited to its own report's folder.
+- **CSRF.** A sibling subdomain is the same site, so SameSite=Lax cookies would go along. `OriginGuard` refuses
+  `POST`/`PUT`/`PATCH`/`DELETE` to `/api/` with `Sec-Fetch-Site: same-site` or `cross-site`; non-browser clients
+  don't send it.
+- **Verified** with a real Playwright 1.65 report in Chromium: the trace opens (actions, snapshots, network), also
+  from a link saved before the change.
+
+## Performance check
+
+Measured on a throwaway stack with 10 000 cases, 300 runs of 1 000 cases and 500 000 results; most endpoints
+answer in 10–200 ms. Two fixes:
+
+- **Catalog preview.** It was 21 s for 2 000 tests (1 000 new) against 9 000 manual cases, recomputed on every
+  `GET`, and the cases page polls it every 30 s. Suggestions now come from a word index, tried by word overlap
+  best first, stopping when a perfect character match couldn't reach the top three, and computing the
+  character match only past its quick upper bounds (`_Suggester`; same results as comparing every case, ~30×
+  faster). The preview is cached per project until the catalog, a case, a section, a suite or the project's
+  roles change (`routers/catalog.py`). First preview 1.5 s, then ~40 ms.
+- **Markdown** (react-markdown + GFM, ~45 KB gzip) is its own chunk, loaded the first time Markdown is shown
+  instead of with the cases page.
+
+Left as is: the dashboard takes ~1 s with 500 000 results in its period (the flaky-tests window query), and
+responses are compressed by Caddy in production (`encode zstd gzip`), not by the backend.

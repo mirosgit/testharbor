@@ -29,7 +29,7 @@ export default function ProfilePage() {
     <div className="grid gap-10">
       <section className="grid max-w-md gap-4">
         <div>
-          <h2 className="text-lg font-semibold">Profile</h2>
+          <h2 className="text-lg font-medium">Profile</h2>
           <p className="text-sm text-muted-foreground">
             {me.email} · <span className="capitalize">{me.role}</span>
           </p>
@@ -58,7 +58,7 @@ export default function ProfilePage() {
 
       <section className="grid max-w-md gap-4">
         <div>
-          <h2 className="text-lg font-semibold">Change password</h2>
+          <h2 className="text-lg font-medium">Change password</h2>
           <p className="text-sm text-muted-foreground">You stay signed in here; other sessions are signed out.</p>
         </div>
         <form
@@ -100,7 +100,7 @@ export default function ProfilePage() {
       </section>
 
       <section className="grid max-w-md gap-3">
-        <h2 className="text-lg font-semibold">Sessions</h2>
+        <h2 className="text-lg font-medium">Sessions</h2>
         <p className="text-sm text-muted-foreground">
           Signed in on a shared or lost device? Sign out everywhere except this browser.
         </p>

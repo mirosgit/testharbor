@@ -4,14 +4,14 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentPrincipal
 from app.catalog import AUTOTESTS_SUITE, PlanItem, SyncError, apply_sync, plan_sync
 from app.db import get_session
-from app.models import AutomationCatalog, Project
+from app.models import AutomationCatalog, Project, Section, Suite, TestCase
 from app.schemas import (
     CatalogApplied,
     CatalogApply,
@@ -50,7 +50,41 @@ async def _catalog(session: AsyncSession, project_id: int) -> AutomationCatalog:
     return catalog
 
 
+# The last preview per project, with what it was computed from. Planning compares every test with every case
+# (and new tests with every manual case, for suggestions), so it is only redone when the catalog, a case, a
+# section, a suite or the project's roles changed. The cases page polls the preview.
+_PREVIEWS: dict[int, tuple[tuple[object, ...], CatalogPreview]] = {}
+_MAX_PREVIEWS = 50
+
+
+async def _preview_state(session: AsyncSession, catalog: AutomationCatalog) -> tuple[object, ...]:
+    pid = catalog.project_id
+    cases = (await session.execute(
+        select(func.count(TestCase.id), func.max(TestCase.id), func.max(TestCase.updated_at))
+        .where(TestCase.project_id == pid)
+    )).one()
+    tree = (await session.execute(
+        select(func.count(Section.id), func.max(Section.updated_at), func.max(Suite.updated_at))
+        .select_from(Suite).outerjoin(Section, Section.suite_id == Suite.id)
+        .where(Suite.project_id == pid)
+    )).one()
+    roles = await session.scalar(select(Project.roles).where(Project.id == pid))
+    return (catalog.uploaded_at, *cases, *tree, tuple(roles or ()))
+
+
 async def _preview(session: AsyncSession, catalog: AutomationCatalog) -> CatalogPreview:
+    state = await _preview_state(session, catalog)
+    cached = _PREVIEWS.get(catalog.project_id)
+    if cached and cached[0] == state:
+        return cached[1]
+    preview = await _plan_preview(session, catalog)
+    if len(_PREVIEWS) >= _MAX_PREVIEWS:
+        _PREVIEWS.pop(next(iter(_PREVIEWS)))
+    _PREVIEWS[catalog.project_id] = (state, preview)
+    return preview
+
+
+async def _plan_preview(session: AsyncSession, catalog: AutomationCatalog) -> CatalogPreview:
     tests = [CatalogTest.model_validate(t) for t in catalog.tests]
     items = await plan_sync(session, catalog.project_id, tests)
     counts = {a: 0 for a in ACTION_ORDER}

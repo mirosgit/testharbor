@@ -12,8 +12,8 @@ export default async function globalTeardown(config: FullConfig) {
       await api.delete(`/api/projects/${p.id}`);
     }
     const tokens: { id: number; name: string; revoked_at: string | null }[] = await (await api.get("/api/tokens")).json();
-    for (const t of tokens.filter((t) => t.name === "e2e" && !t.revoked_at)) {
-      await api.delete(`/api/tokens/${t.id}`);
+    for (const t of tokens.filter((t) => t.name === "e2e")) {
+      await api.delete(`/api/tokens/${t.id}?purge=true`);
     }
     // Delete the users the tests invited.
     const users: { id: number; email: string }[] = await (await api.get("/api/users")).json();

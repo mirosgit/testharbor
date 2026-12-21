@@ -35,6 +35,7 @@ import { RunAutotestsDialog } from "@/components/runs/autotests";
 import { MoveDialog } from "@/components/cases/move-dialog";
 import { Pager, SortMenu, type SortOption, type SortState } from "@/components/sort-menu";
 import { SectionTree } from "@/components/cases/section-tree";
+import { SidebarResizeHandle, sidebarGrid, useSidebarWidth } from "@/components/cases/sidebar-resize";
 import { CaseHistory } from "@/components/runs/case-history";
 import { CreateRunButton } from "@/components/runs/create-run-dialog";
 import { ConfirmDialog, NameDialog } from "@/components/dialogs";
@@ -135,6 +136,8 @@ function filtersFromUrl(search: { get(key: string): string | null }): Filters {
 
 function CasesWorkspace() {
   const { projectId: pid } = useParams<{ projectId: string }>();
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
+  const columns = sidebarGrid(sidebarWidth);
   const projectId = Number(pid);
   const router = useRouter();
   const pathname = usePathname();
@@ -358,7 +361,7 @@ function CasesWorkspace() {
   // --- Render -------------------------------------------------------------------------
   if (suitesQ.isLoading) {
     return (
-      <div className="grid h-full grid-cols-[280px_minmax(0,1fr)]">
+      <div className="grid h-full" style={columns}>
         <div className="border-r p-3">
           <Skeleton className="h-8" />
         </div>
@@ -384,9 +387,9 @@ function CasesWorkspace() {
 
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragIds([])}>
-      <div className="grid h-full grid-cols-[280px_minmax(0,1fr)]">
+      <div className="grid h-full" style={columns}>
         {/* Left: suite picker + section tree */}
-        <aside className="flex min-h-0 flex-col border-r bg-muted/20">
+        <aside className="relative flex min-h-0 flex-col border-r bg-muted/20">
           <div className="flex items-center gap-1 border-b p-2">
             <Select
               value={suiteId ? String(suiteId) : undefined}
@@ -477,13 +480,14 @@ function CasesWorkspace() {
               <FolderPlus /> New section
             </Button>
           </div>
+          <SidebarResizeHandle width={sidebarWidth} onResize={setSidebarWidth} />
         </aside>
 
         {/* Right: toolbar + case list */}
         <main className="flex min-h-0 flex-col">
           <div className="grid gap-3 border-b px-6 py-3">
             <div className="flex items-center gap-3">
-              <h1 className="truncate text-lg font-semibold">{sectionTitle}</h1>
+              <h1 className="truncate text-lg font-medium">{sectionTitle}</h1>
               <span className="text-sm text-muted-foreground">
                 {casesQ.data ? `${casesQ.data.total} cases` : ""}
               </span>

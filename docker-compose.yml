@@ -27,6 +27,9 @@ services:
       SECRET_KEY: ${SECRET_KEY:-change-me-please}
       SEED_DEMO: ${SEED_DEMO:-true}
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      # Runs' reports open on this second origin, where Playwright's trace viewer works (docs/deployment.md).
+      # Locally 127.0.0.1 is another origin and another site than localhost. Set it empty to turn it off.
+      REPORTS_URL: ${REPORTS_URL-http://127.0.0.1:${FRONTEND_PORT:-3000}}
       TZ: ${TZ:-UTC}  # for the names of the dumps taken before migrations
     volumes:
       - reports-data:/data/reports  # runs' HTML reports uploaded by agents
@@ -48,6 +51,8 @@ services:
       context: ./frontend
       args:
         BACKEND_URL: http://backend:8000
+    environment:
+      REPORTS_URL: ${REPORTS_URL-http://127.0.0.1:${FRONTEND_PORT:-3000}}  # no pages there
     depends_on:
       backend:
         condition: service_healthy

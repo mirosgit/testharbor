@@ -62,7 +62,7 @@ export function StatusCounts({
           >
             <span className={cn("size-2 rounded-full", statusBg[s])} />
             {statusLabel[s]}
-            <span className="font-semibold tabular-nums">{stats[s]}</span>
+            <span className="font-medium tabular-nums">{stats[s]}</span>
           </Comp>
         );
       })}

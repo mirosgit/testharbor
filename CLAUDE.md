@@ -108,7 +108,7 @@ README screenshots (`docs/screenshots/*.png`, light and `-dark`) come from the d
 - **Run autotests.** A job is queued in TestHarbor, and `testcli agent` on the machine with the tests claims it, runs its local command (adding `--grep` for selected case IDs), streams the log and uploads the report.
   - The server never sends commands, only case IDs and values of the run options the agent itself offers (`--options`), which the agent checks and passes as environment variables. Keep it that way.
   - Results have a `config` (a role, a browser, a Playwright project), from a `config` JUnit property.
-  - Runs' HTML reports are uploaded by agents and served sandboxed at `/r/<signed token>/…` (`app/reports.py`): never relax that CSP sandbox, the reports are code written by tests.
+  - Runs' HTML reports are uploaded by agents and served sandboxed at `/r/<signed token>/…` (`app/reports.py`): never relax that CSP sandbox, the reports are code written by tests. The one exception is `allow-same-origin` on the reports' own origin (`REPORTS_URL`, for the trace viewer), which must keep serving nothing but `/r/` (`OriginGuard` in `main.py`, `proxy.ts`, the Caddyfile).
   - The agent's `--catalog` is synced into cases after a preview (`app/catalog.py`). `catalog_managed` cases follow their test; linked manual cases only get the automation fields. Nothing is ever deleted, only marked Outdated.
   - Catalog cases are created, and put back when their text changes, as Pending review. The built-in catalogs take the text from the code (`cli/.../describe.py`; pytest details through `catalog_plugin.py`, loaded with `-p` during `--collect-only`). Never generate text that the code doesn't state.
 - **Auth.**

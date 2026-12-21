@@ -256,6 +256,11 @@ class TestCase(Base):
     roles: Mapped[list[str]] = mapped_column(
         ARRAY(String(100)), default=list, server_default=text("'{}'::varchar[]")
     )
+    # Tags that hold only for some of the roles: {"smoke": ["Admin"]} (the test is a smoke test when it runs as
+    # Admin, and a plain one for its other roles). A tag in `tags` but not here holds for every role.
+    tag_roles: Mapped[dict[str, list[str]]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
     # Display name of whoever last changed the case (or the value from an imported file).
     updated_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # Created from the automated tests' catalog: title, steps, roles… follow the test on every sync.
@@ -318,6 +323,9 @@ class RunCase(Base):
         default=ResultStatus.untested,
         server_default=ResultStatus.untested.value,
     )
+    # The roles of the case this run covers (a smoke run: only its smoke roles). None: all of them. Results
+    # in other roles are still kept, but they don't change the case's status in the run.
+    roles: Mapped[list[str] | None] = mapped_column(ARRAY(String(100)), nullable=True)
     updated_at: Mapped[datetime] = _updated()
 
 

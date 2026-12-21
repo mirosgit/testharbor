@@ -16,7 +16,7 @@ export function CaseHistory({ caseId, projectId }: { caseId: number; projectId: 
   });
   return (
     <section className="min-w-0" data-testid="case-history">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Run history</h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">Run history</h3>
       {isLoading ? (
         <Skeleton className="h-16" />
       ) : !data?.length ? (

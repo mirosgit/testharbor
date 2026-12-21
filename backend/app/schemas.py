@@ -414,6 +414,8 @@ class CaseOut(ORM):
     automation_progress: AutomationProgress | None
     sprint: str | None
     roles: list[str]
+    # Tags that hold only for some roles ({"smoke": ["Admin"]}); set by the autotests' catalog.
+    tag_roles: dict[str, list[str]] = {}
     custom_fields: list[CustomField]
     position: int
     created_at: datetime
@@ -516,6 +518,9 @@ class ImportResult(BaseModel):
 # --- Runs ----------------------------------------------------------------------------
 
 
+RoleTag = Annotated[str | None, Field(default=None, min_length=1, max_length=100)]
+
+
 class RunSelection(BaseModel):
     """Which cases to include. All given selectors are combined (union)."""
 
@@ -523,6 +528,9 @@ class RunSelection(BaseModel):
     suite_id: int | None = None
     section_ids: list[int] = []
     filter: CaseFilter | None = None
+    # Only the cases with this tag, each in the roles the tag holds for ("smoke": a smoke run). None: every
+    # selected case in all its roles.
+    role_tag: RoleTag = None
 
 
 class RunIn(RunSelection):
@@ -619,6 +627,8 @@ class RunCaseOut(BaseModel):
     section_id: int
     section_path: str
     status: ResultStatus
+    # The roles of the case this run covers; None: all of them.
+    roles: list[str] | None = None
     result_count: int
     last_result: ResultOut | None
 
@@ -728,6 +738,7 @@ class JobIn(BaseModel):
     name: str | None = Field(default=None, max_length=300)  # new run's name
     case_ids: list[int] = Field(default=[], max_length=5000)  # only these cases; empty = all tests
     only_failed: bool = False  # with run_id: the run's failed cases
+    role_tag: RoleTag = None  # only the cases with this tag, in the roles it holds for (see RunSelection)
     params: Annotated[dict[str, ParamValue], AfterValidator(check_params)] = {}  # run options of the agent
     agent: str | None = Field(default=None, max_length=200)  # only this agent may take it
     branch: Annotated[str | None, AfterValidator(check_branch)] = None  # for a server agent
@@ -747,6 +758,12 @@ class CatalogTest(BaseModel):
     expected_result: str | None = Field(default=None, max_length=50_000)
     roles: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default=[], max_length=200)
     tags: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default=[], max_length=50)
+    # Tags that hold only for some of its roles: {"smoke": ["Admin"]}. A tag listed only in `tags` holds for all.
+    tag_roles: Annotated[
+        dict[Annotated[str, Field(min_length=1, max_length=100)],
+             list[Annotated[str, Field(min_length=1, max_length=100)]]],
+        Field(max_length=50),
+    ] = {}
     case_ids: list[int] = Field(default=[], max_length=50)  # cases the test is tagged with
 
 
@@ -807,6 +824,12 @@ class CatalogApplied(BaseModel):
     skipped: int
 
 
+class JobCase(BaseModel):
+    id: int
+    key: str | None
+    roles: list[str] | None
+
+
 class JobOut(ORM):
     id: int
     project_id: int
@@ -819,6 +842,8 @@ class JobOut(ORM):
     # Only in the answer to an agent's claim: automation keys of the job's cases, so a runner can
     # select tests by them (the ids are in case_ids).
     automation_keys: list[str] = []
+    # Also only in a claim's answer: every case of the job with its key and the roles to run it in (None: all).
+    cases: list[JobCase] = []
     agent: str | None
     exit_code: int | None
     message: str | None

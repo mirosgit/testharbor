@@ -23,3 +23,26 @@
 	# which the backend uses for login rate limiting.
 	reverse_proxy frontend:3000
 }
+
+# Runs' HTML reports on their own origin (REPORTS_DOMAIN, with REPORTS_URL=https://<it>), where
+# Playwright's trace viewer works. Only /r/… is passed on; the backend refuses anything else there too.
+{$REPORTS_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	request_body {
+		max_size 1MB
+	}
+
+	@report path /r/*
+	handle @report {
+		reverse_proxy backend:8000
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

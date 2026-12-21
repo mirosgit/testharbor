@@ -139,6 +139,8 @@ export interface TestCase {
   automation_progress: AutomationProgress | null;
   sprint: string | null;
   roles: string[];
+  /** Tags that hold for some roles only: {"smoke": ["Admin"]}. */
+  tag_roles?: Record<string, string[]>;
   custom_fields: CustomField[];
   position: number;
   created_at: string;
@@ -270,6 +272,8 @@ export interface RunCase {
   section_id: number;
   section_path: string;
   status: ResultStatus;
+  /** The roles of the case this run covers; null: all of them. */
+  roles?: string[] | null;
   result_count: number;
   last_result: TestResult | null;
 }
@@ -279,6 +283,8 @@ export interface RunSelection {
   suite_id?: number;
   section_ids?: number[];
   filter?: CaseFilter;
+  /** Only the cases with this tag, each in the roles it holds for ("smoke"). */
+  role_tag?: string;
 }
 
 export interface ResultInput {

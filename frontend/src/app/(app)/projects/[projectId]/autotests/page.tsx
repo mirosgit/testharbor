@@ -137,7 +137,7 @@ export default function AutotestsPage() {
       <div className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="grid min-w-0 content-start gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-xl font-semibold">Autotests</h1>
+            <h1 className="text-xl font-medium">Autotests</h1>
             <Link href={`/projects/${projectId}/autotests/connect`} className="order-last ml-auto text-sm text-primary hover:underline">
               Connect autotests
             </Link>

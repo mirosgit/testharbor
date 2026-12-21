@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -38,7 +38,7 @@ export function Panel({
     <section className={cn("flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-xs sm:p-5", className)} {...rest}>
       <header className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">{title}</h2>
+          <h2 className="text-sm font-medium">{title}</h2>
           {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
         </div>
         {action}
@@ -107,8 +107,8 @@ export function Legend({ parts }: { parts: Part[] }) {
   );
 }
 
-/** A thin progress meter. */
-export function Meter({ value, max, className, color = "bg-chart-automated", label }: {
+/** A thin progress meter, neutral unless the value carries a meaning (failed, flaky). */
+export function Meter({ value, max, className, color = "bg-foreground/45", label }: {
   value: number;
   max: number;
   className?: string;
@@ -127,38 +127,6 @@ export function Meter({ value, max, className, color = "bg-chart-automated", lab
     >
       <div className={cn("h-full rounded-full transition-[width] duration-500", color)} style={{ width: `${w}%` }} />
     </div>
-  );
-}
-
-/** A small line of values (nulls are gaps), for a stat tile. Decorative: the tile states the number. */
-export function Sparkline({ values, className }: { values: (number | null)[]; className?: string }) {
-  const id = useId();
-  const pts = values.map((v, i) => (v == null ? null : ([i, v] as const)));
-  const known = pts.filter((p): p is readonly [number, number] => p !== null);
-  if (known.length < 3) return <div className={className} />; // two points make a line, not a trend
-  const W = 100, H = 28;
-  const lo = Math.min(...known.map((p) => p[1]));
-  const hi = Math.max(...known.map((p) => p[1]));
-  const span = hi - lo || 1;
-  const x = (i: number) => (values.length > 1 ? (i / (values.length - 1)) * W : W / 2);
-  const y = (v: number) => H - 3 - ((v - lo) / span) * (H - 6);
-  const line = known.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(2)},${y(v).toFixed(2)}`).join("");
-  const area = `${line}L${x(known[known.length - 1][0]).toFixed(2)},${H}L${x(known[0][0]).toFixed(2)},${H}Z`;
-  const [li, lv] = known[known.length - 1];
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={cn("overflow-visible", className)} aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="var(--chart-automated)" stopOpacity="0.18" />
-          <stop offset="1" stopColor="var(--chart-automated)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={area} fill={`url(#${id})`} />
-      <path d={line} fill="none" stroke="var(--chart-automated)" strokeWidth="2" vectorEffect="non-scaling-stroke"
-            strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(li)} cy={y(lv)} r="3.5" fill="var(--chart-automated)" stroke="var(--card)" strokeWidth="2"
-              vectorEffect="non-scaling-stroke" />
-    </svg>
   );
 }
 
@@ -216,7 +184,7 @@ export function StackedColumns<T>({
     <div className="relative">
       <div className="flex gap-2">
         {/* y-axis ticks */}
-        <div className="relative w-8 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground" style={{ height }}>
+        <div className="relative w-8 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground" style={{ height }}>
           {ticks.map((t) => (
             <span key={t} className="absolute right-0 -translate-y-1/2" style={{ top: `${(1 - t / max) * 100}%` }}>
               {normalize ? `${Math.round(t * 100)}%` : compact(t)}
@@ -242,7 +210,7 @@ export function StackedColumns<T>({
               {empty}
             </div>
           )}
-          <div className={cn("absolute inset-0 flex items-end", items.length > 45 ? "gap-px" : "gap-[3px]")}>
+          <div className={cn("absolute inset-0 flex items-end", items.length > 45 ? "gap-px" : "gap-1")}>
             {items.map((it, i) => {
               const total = totals[i];
               const scale = normalize ? (total ? 1 / total : 0) : 1 / max;
@@ -309,7 +277,7 @@ export function StackedColumns<T>({
       {tickLabel && (
         <div className="mt-1.5 flex gap-2">
           <div className="w-8 shrink-0" />
-          <div className="relative h-4 min-w-0 flex-1 text-[10px] text-muted-foreground">
+          <div className="relative h-4 min-w-0 flex-1 text-[11px] text-muted-foreground">
             {items.map((it, i) => {
               const t = tickLabel(it, i);
               if (!t) return null;

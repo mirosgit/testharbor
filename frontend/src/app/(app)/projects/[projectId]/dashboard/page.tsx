@@ -8,8 +8,6 @@ import {
   ArrowUpRight,
   Bot,
   CheckCircle2,
-  ClipboardCheck,
-  Gauge,
   Minus,
   Play,
   RefreshCw,
@@ -30,7 +28,6 @@ import {
   Panel,
   pct,
   SegmentBar,
-  Sparkline,
   StackedColumns,
   type Part,
   type Series,
@@ -88,7 +85,7 @@ function DashboardView() {
       <div className="mx-auto grid max-w-7xl gap-4 p-4 sm:gap-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold">Dashboard</h1>
+            <h1 className="text-xl font-medium">Dashboard</h1>
             <p className="mt-0.5 truncate text-sm text-muted-foreground">
               {project?.name ?? "…"}
               {d && <> · updated {timeAgo(d.generated_at)}</>}
@@ -105,7 +102,7 @@ function DashboardView() {
                   onClick={() => setDays(p)}
                   className={cn(
                     "rounded-md px-3 py-1 text-sm transition-colors",
-                    p === days ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    p === days ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {p} days
@@ -227,7 +224,7 @@ function Content({ d, projectId }: { d: Dashboard; projectId: number }) {
         <CaseList
           title="Failing most"
           hint={`Most failed results in ${d.days} days`}
-          icon={<AlertTriangle className="size-4 text-status-failed" />}
+          icon={<AlertTriangle className="size-4 text-muted-foreground" />}
           rows={d.failing}
           link={caseLink}
           empty="No failures in this period."
@@ -239,7 +236,7 @@ function Content({ d, projectId }: { d: Dashboard; projectId: number }) {
         <CaseList
           title="Flaky"
           hint="Passed and failed in turns"
-          icon={<Shuffle className="size-4 text-status-skipped" />}
+          icon={<Shuffle className="size-4 text-muted-foreground" />}
           rows={d.flaky}
           link={caseLink}
           empty="Nothing flips between passed and failed."
@@ -257,31 +254,23 @@ function Content({ d, projectId }: { d: Dashboard; projectId: number }) {
 // --- Tiles ---------------------------------------------------------------------------------
 
 function Tile({
-  icon,
   label,
   children,
   footer,
   testId,
-  tone,
 }: {
-  icon: ReactNode;
   label: string;
   children: ReactNode;
   footer?: ReactNode;
   testId: string;
-  tone?: string;
 }) {
   return (
     <section
-      className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card p-4 shadow-xs sm:p-5"
+      className="flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-xs sm:p-5"
       data-testid={testId}
       aria-label={label}
     >
-      <div className={cn("absolute inset-x-0 top-0 h-0.5", tone)} />
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="flex size-7 items-center justify-center rounded-md bg-muted text-foreground">{icon}</span>
-        {label}
-      </div>
+      <div className="text-sm text-muted-foreground">{label}</div>
       <div className="mt-3 flex-1">{children}</div>
       {footer && <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">{footer}</div>}
     </section>
@@ -291,7 +280,7 @@ function Tile({
 function Big({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-2">
-      <span className="text-3xl font-semibold tracking-tight">{children}</span>
+      <span className="text-3xl font-medium tabular-nums">{children}</span>
       {sub && <span className="text-sm text-muted-foreground">{sub}</span>}
     </div>
   );
@@ -301,10 +290,8 @@ function CoverageTile({ d, parts }: { d: Dashboard; parts: Part[] }) {
   const c = d.coverage;
   return (
     <Tile
-      icon={<Gauge className="size-4" />}
       label="Automation coverage"
       testId="dash-coverage"
-      tone="bg-chart-automated"
       footer={
         c.live ? (
           <>
@@ -327,10 +314,8 @@ function ReviewTile({ d, link }: { d: Dashboard; link: (suite: number) => string
   const where = d.suites.filter((s) => s.pending_review > 0).sort((a, b) => b.pending_review - a.pending_review);
   return (
     <Tile
-      icon={<ClipboardCheck className="size-4" />}
       label="Pending review"
       testId="dash-review"
-      tone={r.count ? "bg-chart-review" : "bg-status-passed"}
       footer={
         r.count ? (
           where.length > 1 ? (
@@ -357,7 +342,7 @@ function ReviewTile({ d, link }: { d: Dashboard; link: (suite: number) => string
       ) : (
         <div className="flex items-center gap-2 text-status-passed">
           <CheckCircle2 className="size-7" />
-          <span className="text-lg font-semibold text-foreground">All clear</span>
+          <span className="text-lg font-medium text-foreground">All clear</span>
         </div>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
@@ -372,16 +357,10 @@ function ReviewTile({ d, link }: { d: Dashboard; link: (suite: number) => string
 function PassRateTile({ d }: { d: Dashboard }) {
   const r = d.results;
   const delta = r.pass_rate != null && r.previous_pass_rate != null ? r.pass_rate - r.previous_pass_rate : null;
-  const daily = r.days.map((x) => {
-    const ex = x.passed + x.failed + x.blocked + x.retest;
-    return ex ? (100 * x.passed) / ex : null;
-  });
   return (
     <Tile
-      icon={<CheckCircle2 className="size-4" />}
       label="Pass rate"
       testId="dash-pass-rate"
-      tone="bg-status-passed"
       footer={
         r.executed ? (
           <>
@@ -392,13 +371,8 @@ function PassRateTile({ d }: { d: Dashboard }) {
         )
       }
     >
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <Big>{pct(r.pass_rate, 1)}</Big>
-          <Delta value={delta} days={d.days} />
-        </div>
-        <Sparkline values={daily} className="h-10 w-24 shrink-0" />
-      </div>
+      <Big>{pct(r.pass_rate, 1)}</Big>
+      <Delta value={delta} days={d.days} />
     </Tile>
   );
 }
@@ -411,12 +385,8 @@ function Delta({ value, days }: { value: number | null; days: number }) {
     <p className="mt-1 flex items-center gap-1 text-xs">
       <span
         className={cn(
-          "inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 py-0.5 font-medium",
-          flat
-            ? "bg-muted text-muted-foreground"
-            : value > 0
-              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-              : "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300",
+          "inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-medium tabular-nums",
+          flat ? "text-muted-foreground" : value > 0 ? "text-status-passed" : "text-status-failed",
         )}
       >
         <Icon className="size-3" />
@@ -439,10 +409,8 @@ function AutotestsTile({ d, projectId }: { d: Dashboard; projectId: number }) {
   const online = a.agents_online > 0;
   return (
     <Tile
-      icon={<Bot className="size-4" />}
       label="Autotests"
       testId="dash-autotests"
-      tone={online ? "bg-status-passed" : "bg-chart-manual"}
       footer={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
@@ -706,7 +674,7 @@ function CaseList({
                   </span>
                   <span className="flex items-center gap-2">
                     <Meter value={v} max={max} color={meterColor} className="h-1.5 flex-1" />
-                    <span className="w-24 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{value(r)}</span>
+                    <span className="w-28 shrink-0 text-right font-mono text-xs text-muted-foreground">{value(r)}</span>
                   </span>
                 </Link>
               </li>
@@ -752,7 +720,7 @@ function RunsPanel({ d, base }: { d: Dashboard; base: string }) {
                   <Link href={`${base}/runs/${r.id}`} className="grid gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
                     <span className="flex min-w-0 items-baseline gap-2">
                       <span className="min-w-0 flex-1 truncate">{r.name}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(r.created_at)}</span>
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">{timeAgo(r.created_at)}</span>
                     </span>
                     <span className="flex items-center gap-2">
                       <SegmentBar
@@ -760,7 +728,7 @@ function RunsPanel({ d, base }: { d: Dashboard; base: string }) {
                         label={`${r.name}: ${r.passed} passed of ${r.total}`}
                         parts={RUN_SERIES.map((s) => ({ key: s.key, label: s.label, value: Number(r[s.key]) || 0, color: s.color }))}
                       />
-                      <span className="w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                      <span className="w-24 shrink-0 text-right font-mono text-xs text-muted-foreground">
                         {r.total ? `${pct((100 * r.passed) / r.total)} passed` : "empty"}
                         {done < r.total && r.total > 0 && <span className="sr-only">, {r.untested} untested</span>}
                       </span>

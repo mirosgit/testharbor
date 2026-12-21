@@ -245,8 +245,9 @@ options: with `select = "args"` it only passes keys of tests it listed itself (n
 `reports/html/{job_id}/index.html`). After the tests the agent uploads that page's folder into the run
 (`PUT /api/runs/{id}/report`, a zip), TestHarbor keeps it, the run links to it and each result to its test in it. For
 JUnit reports, a `pw_test_id` property with the report's test id makes the per-test link. Reports open at
-`/r/<signed link>/…`, sandboxed: they can't reach TestHarbor's session or API (so a trace viewer that needs a service
-worker doesn't run there; traces can be downloaded).
+`/r/<signed link>/…`, sandboxed: they can't reach TestHarbor's session or API. Playwright's trace viewer needs a
+service worker, which only runs when the reports have an origin of their own (`REPORTS_URL`, see
+[deployment.md](deployment.md#reports-domain-playwright-traces)); without it traces can only be downloaded.
 
 To run a git branch on a server instead (picked when starting a run, latest commit pulled), see
 [runner.md](runner.md).
@@ -334,11 +335,16 @@ changes nothing by itself:
   "path": ["Checkout", "Discount codes"],
   "description": "…", "preconditions": "- Given an order exists",
   "steps": [{"action": "When I apply a discount code", "expected": "Then the total is reduced"}],
-  "roles": ["Admin", "Customer"], "tags": ["regression"], "case_ids": []
+  "roles": ["Admin", "Customer"], "tags": ["smoke", "regression"],
+  "tag_roles": {"smoke": ["Admin"]}, "case_ids": []
 }]}
 ```
 
 `key` must be what your reports carry as `automation_key` for that test.
+
+`tag_roles` is optional: the tags that hold for some of the test's roles only. Above, the test is a smoke test
+when it runs as Admin and a regression test in every role. A tag only in `tags` holds for all roles. The case
+card shows it as `smoke · Admin`; see [Smoke runs per role](#smoke-runs-per-role).
 
 On the **Test cases** page, **Autotests: N to sync › Review** shows a preview:
 
@@ -400,6 +406,20 @@ plugin the agent loads during `pytest --collect-only` (it is copied to a temp fo
 After the sync, open the **Autotests** tab, tick tests in the tree (or select cases on the Test cases page) and
 press **Run selected**. The agent passes their ids and automation keys to the
 command in the JSON file named by `TESTHARBOR_SELECTION`: `{"case_ids": [...], "automation_keys": [...]}`.
+When the run covers only some roles of a case (see below), the file also has
+`"roles": {"<automation key>": ["Admin"]}`. A runner with one process per role should run that test in those
+roles only; a case not listed there runs in all its roles.
+
+### Smoke runs per role
+
+A test can be a smoke test in one role and a plain one in the others (`tag_roles` in the catalog). Tick
+**Smoke only** when you create a run or start autotests: the run takes only the smoke cases among the chosen
+ones, each in the roles it is a smoke test for. The run shows those roles next to the case. Results the case gets in
+other roles stay in its history but don't change its status in the run, and a rerun of the run keeps the roles.
+
+API: `role_tag` (`"smoke"`) on `POST /api/projects/{id}/runs`, `POST /api/runs/{id}/cases` and
+`POST /api/projects/{id}/automation/jobs`. A run's cases have `roles` (`null`: all of them), and an agent's
+claim answer lists `cases: [{id, key, roles}]`.
 
 ### Results per configuration
 
@@ -408,6 +428,6 @@ When the same test runs in several configurations (roles, browsers, Playwright p
 report with several projects, the project is used. The case keeps one result per configuration, each
 labelled with its configuration, and its status in the run is the worst of them.
 
-API: `POST /api/projects/{id}/automation/jobs` (`{case_ids, run_id, only_failed, params}`), `GET …/automation/jobs`,
+API: `POST /api/projects/{id}/automation/jobs` (`{case_ids, run_id, only_failed, role_tag, params}`), `GET …/automation/jobs`,
 `POST /api/automation/jobs/{id}/cancel`. Agents use `…/automation/claim`, `…/progress` and `…/finish`.
 

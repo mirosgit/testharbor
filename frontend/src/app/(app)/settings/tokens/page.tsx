@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Plus } from "lucide-react";
+import { Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -29,6 +29,8 @@ export default function TokensPage() {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiToken | null>(null);
+  const [deleting, setDeleting] = useState<ApiToken | null>(null);
+  const [clearing, setClearing] = useState(false);
   const isAdmin = useIsAdmin();
   const [origin, setOrigin] = useState("https://testharbor.example.com");
   useEffect(() => setOrigin(window.location.origin), []);
@@ -40,6 +42,22 @@ export default function TokensPage() {
       qc.invalidateQueries({ queryKey: ["tokens"] });
     },
   });
+
+  const remove = useMutation({
+    mutationFn: (id: number) => api.deleteToken(id),
+    onSuccess: () => {
+      toast.success("Token deleted");
+      qc.invalidateQueries({ queryKey: ["tokens"] });
+    },
+  });
+  const clearRevoked = useMutation({
+    mutationFn: () => api.deleteRevokedTokens(),
+    onSuccess: ({ deleted }) => {
+      toast.success(`Deleted ${deleted} revoked token${deleted === 1 ? "" : "s"}`);
+      qc.invalidateQueries({ queryKey: ["tokens"] });
+    },
+  });
+  const revokedCount = tokens?.filter((t) => t.revoked_at).length ?? 0;
 
   const projectId = projects?.[0]?.id ?? 1;
   const snippet = `pip install "git+https://github.com/mirosgit/testharbor.git#subdirectory=cli"
@@ -54,18 +72,25 @@ testcli upload report.xml --project ${projectId} --run-name "Nightly" --auto-cre
     <>
       <div className="grid gap-10">
         <section className="grid gap-4">
-          <div className="flex items-end justify-between gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
             <div>
-              <h2 className="text-lg font-semibold">API tokens</h2>
+              <h2 className="text-lg font-medium">API tokens</h2>
               <p className="text-sm text-muted-foreground">
                 Use tokens in CI and scripts: <code className="rounded bg-muted px-1">Authorization: Bearer &lt;token&gt;</code>.
                 A token acts as you and is shown only once, when it is created.
                 {isAdmin && " As an admin you see and can revoke everyone's tokens."}
               </p>
             </div>
-            <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus /> New token
-            </Button>
+            <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+              {revokedCount > 0 && (
+                <Button variant="outline" size="sm" onClick={() => setClearing(true)}>
+                  <Trash2 /> Delete revoked ({revokedCount})
+                </Button>
+              )}
+              <Button size="sm" onClick={() => setCreating(true)}>
+                <Plus /> New token
+              </Button>
+            </div>
           </div>
           {isLoading ? (
             <Skeleton className="h-24" />
@@ -84,13 +109,26 @@ testcli upload report.xml --project ${projectId} --run-name "Nightly" --auto-cre
                     <div className="font-mono text-xs text-muted-foreground">
                       {t.prefix}…{isAdmin && t.owner && <span className="font-sans"> · {t.owner}</span>}
                     </div>
+                    <div className="text-xs text-muted-foreground sm:hidden">
+                      {t.last_used_at ? `Used ${timeAgo(t.last_used_at)}` : "Never used"}
+                    </div>
                   </div>
-                  <div className="text-right text-xs text-muted-foreground">
+                  <div className="hidden text-right text-xs text-muted-foreground sm:block">
                     <div>Created {timeAgo(t.created_at)}</div>
                     <div>{t.last_used_at ? `Last used ${timeAgo(t.last_used_at)}` : "Never used"}</div>
                   </div>
                   {t.revoked_at ? (
-                    <span className="w-20 text-center text-xs text-muted-foreground">Revoked</span>
+                    <div className="flex w-20 items-center justify-end gap-1">
+                      <span className="text-xs text-muted-foreground">Revoked</span>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Delete ${t.name}`}
+                        onClick={() => setDeleting(t)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
                   ) : (
                     <Button variant="outline" size="sm" className="w-20" onClick={() => setRevoking(t)}>
                       Revoke
@@ -103,7 +141,7 @@ testcli upload report.xml --project ${projectId} --run-name "Nightly" --auto-cre
         </section>
 
         <section className="grid gap-3">
-          <h2 className="text-lg font-semibold">Connect your automated tests</h2>
+          <h2 className="text-lg font-medium">Connect your automated tests</h2>
           <p className="text-sm text-muted-foreground">
             Any framework that writes JUnit XML works (pytest, Playwright, Jest, JUnit/TestNG, Cypress…).
             Tests are linked to cases by a <code className="rounded bg-muted px-1">C123</code> id in the test name or a{" "}
@@ -151,6 +189,20 @@ testcli upload report.xml --project ${projectId} --run-name "Nightly" --auto-cre
         description="Anything using this token will stop working immediately."
         confirmLabel="Revoke"
         onConfirm={() => revoke.mutate(revoking!.id)}
+      />
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Delete “${deleting?.name}”?`}
+        description="The revoked token is removed from the list."
+        onConfirm={() => remove.mutate(deleting!.id)}
+      />
+      <ConfirmDialog
+        open={clearing}
+        onOpenChange={setClearing}
+        title={`Delete ${revokedCount} revoked token${revokedCount === 1 ? "" : "s"}?`}
+        description={isAdmin ? "Revoked tokens of all users are removed from the list." : "Your revoked tokens are removed from the list."}
+        onConfirm={() => clearRevoked.mutate()}
       />
     </>
   );

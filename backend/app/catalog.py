@@ -6,8 +6,9 @@ steps, roles, tags and the case ids it is tagged with. A person reviews a previe
 
 * A test tagged with a case id, or whose key is a case's automation key, belongs to that case.
   - A case created from the catalog (`catalog_managed`) follows the test: title, description,
-    preconditions, steps, roles and tags are rewritten when they change, and the case goes back to
-    Pending review, so a person reads the new text.
+    preconditions, steps, roles, tags and tags per role (`tag_roles`: smoke for one role only) are
+    rewritten when they change, and the case goes back to Pending review, so a person reads the new
+    text (a change of tags per role alone keeps its state).
   - Any other case is a person's case: only its automation key and status are set (link).
 * A new test becomes a case in the "Autotests" suite, in sections built from its path, unless the
   person links it to an existing case (similar titles are suggested, so manual cases are not
@@ -20,6 +21,7 @@ Matching results to cases needs nothing new: reports carry the same keys as `aut
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Literal
@@ -45,7 +47,11 @@ SUGGESTION_MIN_SCORE = 0.45
 MAX_SUGGESTIONS = 3
 
 Action = Literal["create", "update", "link", "unchanged", "outdated"]
-MANAGED_FIELDS = ("title", "description", "preconditions", "steps", "expected_result", "roles", "tags")
+MANAGED_FIELDS = (
+    "title", "description", "preconditions", "steps", "expected_result", "roles", "tags", "tag_roles",
+)
+# Changes that don't touch what a person reviews: the case keeps its state.
+NO_REVIEW = {"tag_roles"}
 # The state of a case whose text was just written from its test.
 REVIEW = CaseState.pending_review
 
@@ -118,7 +124,14 @@ def _content(test: CatalogTest, project_roles: list[str]) -> dict[str, object]:
             (s.expected for s in reversed(test.steps) if s.expected.strip()), "")),
         "roles": _roles(test.roles, project_roles),
         "tags": list(dict.fromkeys(test.tags)),
+        "tag_roles": {tag: _roles(roles, project_roles) for tag, roles in test.tag_roles.items() if roles},
     }
+
+
+def _same_tag_roles(a: dict[str, list[str]], b: dict[str, list[str]]) -> bool:
+    def norm(d: dict[str, list[str]]) -> dict[str, list[str]]:
+        return {tag: sorted(map(role_key, roles)) for tag, roles in (d or {}).items()}
+    return norm(a) == norm(b)
 
 
 def _changes(case: TestCase, wanted: dict[str, object]) -> list[str]:
@@ -129,6 +142,8 @@ def _changes(case: TestCase, wanted: dict[str, object]) -> list[str]:
             same = sorted(map(role_key, current)) == sorted(map(role_key, value))  # type: ignore[arg-type]
         elif name == "tags":
             same = sorted(current) == sorted(value)  # type: ignore[type-var]
+        elif name == "tag_roles":
+            same = _same_tag_roles(current, value)  # type: ignore[arg-type]
         else:
             same = current == value
         if not same:
@@ -156,7 +171,7 @@ async def plan_sync(session: AsyncSession, project_id: int, tests: list[CatalogT
         claimed.add(case.id)
         if case.catalog_managed:
             item.changes = _changes(case, _content(t, project.roles))
-            if item.changes and case.state != REVIEW or case.state == CaseState.outdated:
+            if set(item.changes) - NO_REVIEW and case.state != REVIEW or case.state == CaseState.outdated:
                 item.changes.append("state")  # new text (or a test that is back) needs a review
             if case.automation_key != t.key:
                 item.changes.append("automation_key")
@@ -183,20 +198,55 @@ async def plan_sync(session: AsyncSession, project_id: int, tests: list[CatalogT
                   and (not c.automation_key or c.automation_key not in keys)]
     if candidates and any(i.action == "create" for i in items):
         paths = await _paths(session, {c.suite_id for c in candidates})
-        words = {c.id: _words(c.title) for c in candidates}
+        suggest = _Suggester(candidates)
         for item in items:
-            if item.action != "create":
-                continue
-            mine = _words(item.title)
-            scored = []
-            for c in candidates:
-                if not (mine & words[c.id]):
-                    continue
-                score = similarity(item.title, c.title)
-                if score >= SUGGESTION_MIN_SCORE:
-                    scored.append(Suggestion(c.id, c.title, paths.get(c.section_id, ""), score))
-            item.suggestions = sorted(scored, key=lambda s: (-s.score, s.case_id))[:MAX_SUGGESTIONS]
+            if item.action == "create":
+                item.suggestions = [Suggestion(c.id, c.title, paths.get(c.section_id, ""), score)
+                                    for score, c in suggest(item.title)]
     return items
+
+
+class _Suggester:
+    """The manual cases most alike a title, by `similarity` (the same top scores as comparing it with every
+    case sharing a word, in a fraction of the time).
+
+    Candidates come from an index of title words. They are tried by word overlap, best first, and the search
+    stops once even a perfect character match couldn't reach the current top scores. The character match, the
+    slow part, is only computed when its cheap upper bounds could."""
+
+    def __init__(self, cases: list[TestCase]) -> None:
+        self.cases = cases
+        self.words = [_words(c.title) for c in cases]
+        self.norm = [_norm(c.title) for c in cases]
+        self.index: dict[str, list[int]] = defaultdict(list)
+        for n, ws in enumerate(self.words):
+            for w in ws:
+                self.index[w].append(n)
+
+    def __call__(self, title: str) -> list[tuple[float, TestCase]]:
+        mine = _words(title)
+        if not mine:
+            return []
+        pool: set[int] = set().union(*(self.index.get(w, ()) for w in mine))
+        ranked = sorted(((len(mine & self.words[n]) / len(mine | self.words[n]), n) for n in pool), reverse=True)
+        matcher = SequenceMatcher(None, b=_norm(title))  # the title is analysed once
+        best: list[tuple[float, int, int]] = []  # (-score, case id, index)
+        for overlap, n in ranked:
+            floor = SUGGESTION_MIN_SCORE
+            if len(best) == MAX_SUGGESTIONS:
+                floor = max(floor, -best[-1][0])
+            floor -= 0.0005  # scores are rounded to 3 places
+            if 0.5 * overlap + 0.5 < floor:
+                break
+            matcher.set_seq1(self.norm[n])
+            if 0.5 * overlap + 0.5 * matcher.real_quick_ratio() < floor:
+                continue
+            if 0.5 * overlap + 0.5 * matcher.quick_ratio() < floor:
+                continue
+            score = round(0.5 * overlap + 0.5 * matcher.ratio(), 3)
+            if score >= SUGGESTION_MIN_SCORE:
+                best = sorted([*best, (-score, self.cases[n].id, n)])[:MAX_SUGGESTIONS]
+        return [(-neg, self.cases[n]) for neg, _, n in best]
 
 
 async def _paths(session: AsyncSession, suite_ids: set[int]) -> dict[int, str]:

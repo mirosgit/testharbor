@@ -68,7 +68,7 @@ export default function UsersPage() {
       <section className="grid gap-4">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold">Users</h2>
+            <h2 className="text-lg font-medium">Users</h2>
             <p className="text-sm text-muted-foreground">
               Testers work with cases, runs and their own API tokens. Admins can also manage users and delete projects.
             </p>
@@ -164,7 +164,7 @@ export default function UsersPage() {
       </section>
 
       <section className="grid gap-3">
-        <h2 className="text-lg font-semibold">Pending links</h2>
+        <h2 className="text-lg font-medium">Pending links</h2>
         {!invitesQ.data?.length ? (
           <p className="text-sm text-muted-foreground">No pending invites or reset links.</p>
         ) : (

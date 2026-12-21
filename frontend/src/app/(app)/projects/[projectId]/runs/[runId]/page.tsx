@@ -166,7 +166,7 @@ function RunView() {
     const next = after.find((c) => c.status === "untested" && c.case_id !== openCaseId);
     if (next) setOpenCase(next.case_id);
     else {
-      toast.success("No untested cases left 🎉");
+      toast.success("No untested cases left");
       setOpenCase(null);
     }
   };
@@ -201,7 +201,7 @@ function RunView() {
                     </span>
                   )}
                 </div>
-                <h1 className="mt-1 text-2xl font-semibold">{run.name}</h1>
+                <h1 className="mt-1 text-2xl font-medium">{run.name}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                   <span>
                     Created {timeAgo(run.created_at)}
@@ -263,11 +263,11 @@ function RunView() {
             <div className="grid gap-3 rounded-lg border p-4">
               <div className="flex items-end gap-6">
                 <div>
-                  <div className="text-3xl font-semibold tabular-nums">{passRate(run.stats)}%</div>
+                  <div className="text-3xl font-medium tabular-nums">{passRate(run.stats)}%</div>
                   <div className="text-xs text-muted-foreground">passed of executed</div>
                 </div>
                 <div>
-                  <div className="text-3xl font-semibold tabular-nums">{percentDone(run.stats)}%</div>
+                  <div className="text-3xl font-medium tabular-nums">{percentDone(run.stats)}%</div>
                   <div className="text-xs text-muted-foreground">
                     executed ({run.stats.total - run.stats.untested}/{run.stats.total})
                   </div>
@@ -360,7 +360,7 @@ function RunView() {
                       aria-label={`Select all in ${path}`}
                     />
                   )}
-                  <h3 className="text-sm font-semibold">{path}</h3>
+                  <h3 className="text-sm font-medium">{path}</h3>
                   <span className="text-xs text-muted-foreground">{cases.length}</span>
                 </div>
                 <div className="divide-y rounded-md border">
@@ -402,6 +402,14 @@ function RunView() {
                                 New
                               </span>
                             )}
+                            {c.roles && (
+                              <span
+                                className="max-w-48 shrink-0 truncate rounded border px-1.5 py-px text-[11px] text-muted-foreground"
+                                title={`This run covers the case as: ${c.roles.join(", ")}`}
+                              >
+                                {c.roles.join(", ")}
+                              </span>
+                            )}
                           </span>
                           {c.last_result?.error_message ? (
                             <span className="block truncate font-mono text-xs text-status-failed">
@@ -414,7 +422,7 @@ function RunView() {
                         {c.result_count > 1 && (
                           <span className="shrink-0 text-xs text-muted-foreground">{c.result_count} results</span>
                         )}
-                        <PriorityBadge priority={c.priority} className="hidden w-16 shrink-0 justify-center sm:inline-flex" />
+                        <PriorityBadge priority={c.priority} className="hidden w-16 shrink-0 sm:inline-flex" />
                         <AutomationIcon status={c.automation_status} />
                       </button>
                       <span className="flex w-5 shrink-0 justify-center">

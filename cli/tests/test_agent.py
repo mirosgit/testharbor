@@ -199,6 +199,17 @@ def test_option_env_checks_values(tmp_path: Path) -> None:
         agent_mod.option_env([], {"ENV": "qa"})
 
 
+def test_selection_carries_the_roles_of_cases_limited_to_some() -> None:
+    job = {"case_ids": [1, 2, 3], "automation_keys": ["t.py::a", "t.py::b"],
+           "cases": [{"id": 1, "key": "t.py::a", "roles": ["Admin"]}, {"id": 2, "key": "t.py::b", "roles": None},
+                     {"id": 3, "key": None, "roles": ["Admin"]}]}
+    assert agent_mod.selection_data(job) == {
+        "case_ids": [1, 2, 3], "automation_keys": ["t.py::a", "t.py::b"], "roles": {"t.py::a": ["Admin"]}}
+    # Older servers send no `cases`; every case runs in all its roles.
+    assert agent_mod.selection_data({"case_ids": [1], "automation_keys": ["t.py::a"]}) == {
+        "case_ids": [1], "automation_keys": ["t.py::a"]}
+
+
 def test_job_with_run_options_and_a_report_per_role(server: str, tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("TESTHARBOR_TOKEN", "th_secret")
     script = tmp_path / "runner.py"
