@@ -57,10 +57,16 @@ export default function RunsPage() {
 
   return (
     <main className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-6xl p-6">
-        <div className="mb-4 flex items-center gap-4">
-          <h1 className="text-xl font-medium">Test runs</h1>
-          <div className="flex rounded-md border p-0.5 text-sm">
+      <div className="mx-auto max-w-6xl p-4 sm:p-6">
+        {/* Phones: a grid of title + New run, tabs + sort, then the other two actions side by side.
+            Tablets: title + New run, then tabs, sort and actions. From lg one row, New run at the end. */}
+        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:flex sm:flex-wrap lg:gap-4">
+          <h1 className="text-xl font-medium whitespace-nowrap">Test runs</h1>
+          <Button size="sm" onClick={() => setCreating(true)} className="sm:ml-auto lg:order-last lg:ml-0">
+            <Plus /> New run
+          </Button>
+          <div className="hidden h-0 basis-full sm:block lg:hidden" aria-hidden />
+          <div className="flex w-fit rounded-md border p-0.5 text-sm">
             {TABS.map((t) => (
               <button
                 key={t.key}
@@ -70,7 +76,7 @@ export default function RunsPage() {
                   setPage(0);
                 }}
                 className={cn(
-                  "rounded px-3 py-1 text-muted-foreground",
+                  "rounded px-3 py-1 text-muted-foreground pointer-coarse:py-1.5",
                   tab === t.key && "bg-muted font-medium text-foreground",
                 )}
               >
@@ -78,7 +84,7 @@ export default function RunsPage() {
               </button>
             ))}
           </div>
-          <div className="ml-auto">
+          <div className="justify-self-end sm:ml-auto">
             <SortMenu
               options={RUN_SORT_OPTIONS}
               value={sort}
@@ -88,17 +94,16 @@ export default function RunsPage() {
               }}
             />
           </div>
-          <Button size="sm" variant="outline" asChild>
-            <Link href={`/projects/${projectId}/autotests`}>
-              <Bot /> Run autotests
-            </Link>
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setUploading(true)}>
-            <Upload /> Upload JUnit
-          </Button>
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus /> New run
-          </Button>
+          <div className="col-span-2 grid grid-cols-2 gap-2 sm:flex">
+            <Button size="sm" variant="outline" asChild>
+              <Link href={`/projects/${projectId}/autotests`}>
+                <Bot /> Run autotests
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setUploading(true)}>
+              <Upload /> Upload JUnit
+            </Button>
+          </div>
         </div>
 
         {isLoading ? (
@@ -145,8 +150,11 @@ export default function RunsPage() {
               <div
                 key={r.id}
                 className={cn(
-                  "relative grid items-center gap-6 px-4 py-3 hover:bg-muted/40",
-                  isAdmin ? "grid-cols-[auto_1fr_260px_110px]" : "grid-cols-[1fr_260px_110px]",
+                  // Phones: name and pass rate on top, the progress bar across the row under them.
+                  "relative grid items-center gap-x-3 gap-y-2 px-3 py-3 hover:bg-muted/40 sm:px-4 md:gap-6",
+                  isAdmin
+                    ? "grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_260px_110px]"
+                    : "grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_260px_110px]",
                   picked.has(r.id) && "bg-primary/5",
                 )}
                 data-testid="run-row"
@@ -168,18 +176,23 @@ export default function RunsPage() {
                   />
                 )}
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-nowrap">
                     <RunSourceBadge run={r} />
-                    <span className="truncate font-medium">{r.name}</span>
+                    <span className="min-w-0 font-medium break-words sm:truncate">{r.name}</span>
                     {r.closed && <Lock className="size-3.5 text-muted-foreground" aria-label="Closed" />}
                   </div>
-                  <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                     <span>R{r.id}</span>
                     <span>{timeAgo(r.created_at)}</span>
                     <CiMeta run={r} />
                   </div>
                 </div>
-                <div className="grid gap-1.5">
+                <div
+                  className={cn(
+                    "order-last grid gap-1.5 md:order-none md:col-auto",
+                    isAdmin ? "col-start-2 col-end-4" : "col-span-2",
+                  )}
+                >
                   <RunProgress stats={r.stats} />
                   <div className="flex justify-between text-xs text-muted-foreground">
                     <span>
@@ -192,7 +205,7 @@ export default function RunsPage() {
                 </div>
                 <div className="text-right">
                   <div className="text-lg font-medium tabular-nums">{passRate(r.stats)}%</div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="text-xs whitespace-nowrap text-muted-foreground">
                     passed · {percentDone(r.stats)}% done
                   </div>
                 </div>

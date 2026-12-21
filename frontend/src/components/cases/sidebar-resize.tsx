@@ -40,9 +40,10 @@ export function useSidebarWidth() {
   return [width, setWidth] as const;
 }
 
-/** Grid style for the sidebar and the content; the handle moves `--sidebar-w` itself while dragging. */
-export const sidebarGrid = (width: number) =>
-  ({ "--sidebar-w": `${width}px`, gridTemplateColumns: "var(--sidebar-w) minmax(0,1fr)" }) as CSSProperties;
+/** Grid style for the sidebar and the content; the handle moves `--sidebar-w` itself while dragging.
+ * Pair it with `sidebarGridClass`: below `lg` there is no sidebar column (the sections open in a drawer). */
+export const sidebarGrid = (width: number) => ({ "--sidebar-w": `${width}px` }) as CSSProperties;
+export const sidebarGridClass = "grid grid-cols-1 lg:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]";
 
 /** Drag handle on the sidebar's right edge: drag, arrow keys, double-click to reset.
  * While dragging it only sets `--sidebar-w` on the grid (no React render per frame); the width is saved on release. */

@@ -78,7 +78,8 @@ export default function ConnectAutotestsPage() {
 
   return (
     <main className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-3xl gap-6 p-4 sm:p-6">
+      {/* Inline commands and paths in the text may break anywhere, or one long URL widens the page on phones. */}
+      <div className="mx-auto grid max-w-3xl grid-cols-1 gap-6 p-4 sm:p-6 [&_p_code]:[overflow-wrap:anywhere]">
         <div className="grid gap-1">
           <Link
             href={`/projects/${projectId}/autotests`}

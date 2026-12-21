@@ -48,7 +48,8 @@ export function CreateRunButton({ projectId, ...ctx }: RunContext & { projectId:
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        <PlayCircle /> Create run
+        <PlayCircle /> <span className="hidden sm:inline">Create run</span>
+        <span className="sm:hidden">Run</span>
       </Button>
       <CreateRunDialog open={open} onOpenChange={setOpen} projectId={projectId} context={ctx} />
     </>

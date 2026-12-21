@@ -31,8 +31,16 @@ services:
       # Locally 127.0.0.1 is another origin and another site than localhost. Set it empty to turn it off.
       REPORTS_URL: ${REPORTS_URL-http://127.0.0.1:${FRONTEND_PORT:-3000}}
       TZ: ${TZ:-UTC}  # for the names of the dumps taken before migrations
+      # Optional: keep the runs' reports in an S3 bucket instead of the reports-data volume (docs/deployment.md).
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_PREFIX: ${S3_PREFIX:-reports/}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
     volumes:
-      - reports-data:/data/reports  # runs' HTML reports uploaded by agents
+      - reports-data:/data/reports  # runs' HTML reports uploaded by agents (unless S3_BUCKET is set)
       # A dump is taken here before new migrations run (app/migrate.py).
       - ${BACKUP_DIR:-./backups}:/backups
     depends_on:

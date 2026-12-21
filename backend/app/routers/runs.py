@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -187,7 +188,7 @@ async def delete_run(run_id: int, session: Session) -> None:
     run = await get_or_404(session, TestRun, run_id)
     await session.delete(run)
     await session.commit()
-    delete_reports([run_id])
+    await run_in_threadpool(delete_reports, [run_id])
 
 
 @router.post("/projects/{project_id}/runs/delete", response_model=RunsDeleted, dependencies=[Depends(require_admin)])
@@ -198,7 +199,7 @@ async def delete_runs(project_id: int, body: RunsDelete, session: Session) -> Ru
         delete(TestRun).where(TestRun.project_id == project_id, TestRun.id.in_(body.ids)).returning(TestRun.id)
     ))
     await session.commit()
-    delete_reports(deleted)
+    await run_in_threadpool(delete_reports, deleted)
     return RunsDeleted(deleted=len(deleted))
 
 

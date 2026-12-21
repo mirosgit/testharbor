@@ -118,6 +118,18 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* iOS zooms the page into any field whose text is under 16px, so fields stay at 16px on phones.
+   Unlayered on purpose: it must win over text-sm / text-xs utilities on the fields. */
+@media (max-width: 767px) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select,
+  [cmdk-input] {
+    font-size: 16px;
   }
 }
 

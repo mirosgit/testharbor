@@ -134,7 +134,7 @@ export default function AutotestsPage() {
 
   return (
     <main className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="grid min-w-0 content-start gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="text-xl font-medium">Autotests</h1>

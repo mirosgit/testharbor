@@ -153,6 +153,59 @@ without a copy. A migration that fails is rolled back as a whole.
 To go back to the previous version after an update: check out the previous commit, then restore the
 `pre-migrate/` dump with `./deploy/restore.sh`, then run `th up -d --build`.
 
+## Reports in S3
+
+By default the runs' HTML reports are kept in the `reports-data` volume on the server's disk. To keep them in
+an S3 bucket instead, set `S3_BUCKET` in `.env`. Any S3-compatible store works: AWS S3, Cloudflare R2,
+Backblaze B2, MinIO, Wasabi and others.
+
+TestHarbor still serves every report itself, at the same `/r/…` links and with the same sandbox. Browsers never
+talk to the bucket, so it stays **private**: don't make it public and don't add a website or CORS configuration.
+
+1. Create a bucket and an access key that can only use it: `s3:ListBucket` on the bucket, and `s3:GetObject`,
+   `s3:PutObject` and `s3:DeleteObject` on its objects.
+2. Add to `.env`:
+
+   ```sh
+   S3_BUCKET=testharbor-reports
+   S3_ACCESS_KEY_ID=...
+   S3_SECRET_ACCESS_KEY=...
+   # AWS: the bucket's region. Other stores: their endpoint (and region, if they ask for one).
+   S3_REGION=eu-central-1
+   # S3_ENDPOINT_URL=https://<account id>.r2.cloudflarestorage.com
+   # S3_FORCE_PATH_STYLE=true     # MinIO and other stores that want the bucket in the path
+   # S3_PREFIX=reports/           # the folder inside the bucket, reports/ by default
+   ```
+
+   On AWS, the access key can be left out when the server has an instance role (boto3 finds the credentials).
+3. Restart and check:
+
+   ```sh
+   th up -d
+   th exec backend python -m app.manage check-s3
+   ```
+
+   `check-s3` writes, reads and deletes a small test object. The backend makes the same check when it starts, and
+   `th logs backend` says where the reports go, or why S3 doesn't work. If the bucket fails, everything except
+   reports keeps working, and an upload is answered with 502 and the reason.
+
+**Reports uploaded before the switch** stay in the volume, and their links stop working until they are copied:
+
+```sh
+th exec backend python -m app.manage copy-reports-to-s3                  # copy, keep the local files
+th exec backend python -m app.manage copy-reports-to-s3 --remove-local   # then free the disk
+```
+
+The command can be run again. It skips runs whose report is already in the bucket, so a report uploaded after
+the switch is never replaced by its old local copy.
+
+**Backups.** The daily backups don't include reports kept in S3. They still back up the database, which holds
+every result. To protect the reports, turn on versioning or replication on the bucket. Set `BACKUP_REPORTS=false`
+once the volume is empty, so the backups don't archive what's left of the old reports.
+
+**Deleting a run** deletes its report from the bucket. If the bucket can't be reached at that moment, the run is
+deleted anyway, and the objects left behind are written to `th logs backend`.
+
 ## Reports domain (Playwright traces)
 
 Runs' HTML reports are written by tests, so TestHarbor never runs them on its own origin with access to

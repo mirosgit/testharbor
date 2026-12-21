@@ -33,6 +33,8 @@ from any framework, link tests to cases with `C123` IDs, and see manual and CI r
 - **Bulk edit.** Select cases and change state, priority, type, automation fields, owner or sprint,
   or add/remove tags and roles on all of them at once.
 - **Light and dark theme**, or follow the system setting.
+- **Works on phones and tablets.** A bottom tab bar on phones, the section tree in a drawer, and run
+  pages laid out for touch.
 - **Manual test runs.** Create a run from a whole suite, from chosen sections, from the current
   filter, or from selected cases. A case that was forgotten can be added to an open run later
   (**Add cases**: search, single cases or whole sections), marked New, and run right away: executed by
@@ -120,6 +122,7 @@ Copy `.env.example` to `.env` and adjust the values. Compose picks the file up a
 | `REPORTS_URL` | `http://127.0.0.1:<FRONTEND_PORT>` | Runs' HTML reports open on this second origin, so Playwright's trace viewer works. Locally, open TestHarbor itself at `localhost`. Empty: reports stay sandboxed on TestHarbor's origin and traces only download |
 | `DOMAIN` | — | Production only: the domain Caddy serves over HTTPS |
 | `REPORTS_DOMAIN` | — | Production only: the reports' domain (`REPORTS_URL`'s host) |
+| `S3_BUCKET` | — | Keep the runs' HTML reports in this S3 bucket instead of the `reports-data` volume. With `S3_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PREFIX` and `S3_FORCE_PATH_STYLE`; see [Reports in S3](docs/deployment.md#reports-in-s3) |
 
 User accounts are not configured through environment variables. Create admins with
 `python -m app.manage create-admin`, and invite everyone else from the UI.
@@ -142,8 +145,9 @@ short version.
 - **Ports 80 and 443** open to the internet, so Caddy can get and renew the HTTPS certificate. Keep
   everything else except SSH closed.
 
-There is nothing else to set up: no external database, no object storage, no mail server. Postgres,
-the app, HTTPS (Caddy with Let's Encrypt) and the daily backups all run in the same Compose stack.
+There is nothing else to set up: no external database, no mail server, and object storage only if you
+want it (see [Disk space](#disk-space)). Postgres, the app, HTTPS (Caddy with Let's Encrypt) and the
+daily backups all run in the same Compose stack.
 
 ### Steps
 
@@ -191,9 +195,9 @@ any, the database is dumped first.
 
 ### Disk space
 
-Runs' HTML reports (Playwright's, with screenshots, videos and traces) are stored on the server's disk,
-in the `reports-data` volume, one report per run. Object storage such as S3 is not needed. A report
-can be up to 500 MB unpacked, and it is kept until its run is deleted.
+Runs' HTML reports (Playwright's, with screenshots, videos and traces) are stored on the server's disk
+by default, in the `reports-data` volume, one report per run. A report can be up to 500 MB unpacked,
+and it is kept until its run is deleted.
 
 Plan the disk for the reports and for their backups:
 - Every daily backup holds a full archive of all reports. With the default retention, up to about
@@ -203,6 +207,11 @@ Plan the disk for the reports and for their backups:
 - Point `BACKUP_DIR` at a second disk or a network share, and copy the backups off the server
   (see [Backups](docs/deployment.md#5-backups)).
 - To free space, delete old runs. Their reports are deleted with them.
+
+**Or keep the reports in S3.** Set `S3_BUCKET` (plus the endpoint and keys) and the reports go to the
+bucket instead of the disk. It works with AWS S3 and S3-compatible stores such as Cloudflare R2,
+Backblaze B2 or MinIO. TestHarbor still serves the reports itself, so the bucket stays private. See
+[Reports in S3](docs/deployment.md#reports-in-s3).
 
 ## Connect your automated tests
 

@@ -70,7 +70,7 @@ testcli upload report.xml --project ${projectId} --run-name "Nightly" --auto-cre
 
   return (
     <>
-      <div className="grid gap-10">
+      <div className="grid gap-10 [&_p_code]:[overflow-wrap:anywhere]">
         <section className="grid gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
             <div>

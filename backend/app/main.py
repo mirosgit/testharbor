@@ -4,11 +4,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.auth import current_principal
 from app.config import get_settings
+from app.report_storage import S3Storage, StorageError, get_storage
 from app.reports import on_reports_origin, reports_origin
 from app.routers import (
     auth,
@@ -35,6 +37,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     reports_origin()  # fails the start on a malformed REPORTS_URL
     if s.secret_key == "change-me-please":
         log.warning("SECRET_KEY is the default value - set it to a random string in production")
+    storage = get_storage()
+    if isinstance(storage, S3Storage):
+        try:
+            await run_in_threadpool(storage.check)
+            log.info("Reports are stored in %s", storage.where())
+        except StorageError as e:  # not fatal: everything but reports works, and the error says what to fix
+            log.error("Reports can't be stored in S3, uploads will fail: %s", e)
     from sqlalchemy import func, select
 
     from app.db import SessionLocal
