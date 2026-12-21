@@ -1,16 +1,20 @@
 """Runs' HTML reports: agents upload them (`api`), browsers open them by a signed link (`public`)."""
 
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.db import get_session
 from app.models import TestRun
 from app.reports import (
+    REPORTS_ORIGIN_CSP,
     SANDBOX_CSP,
+    on_reports_origin,
+    reports_origin,
     ReportError,
     report_file,
     report_url,
@@ -47,13 +51,21 @@ async def upload_report(
 
 
 @public.get("/r/{token}/{path:path}", include_in_schema=False)
-async def open_report(token: str, path: str) -> Response:
+async def open_report(token: str, path: str, request: Request) -> Response:
     run_id = run_of_token(token)
     target = report_file(run_id, path or "index.html") if run_id is not None else None
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    own_origin = on_reports_origin(request.headers)
+    if not own_origin and (origin := reports_origin()):
+        # Links saved before REPORTS_URL was set, and the app's own links, open on the reports' origin.
+        raw = request.scope.get("raw_path")  # still percent-encoded
+        target_path = raw.decode("latin-1") if raw else quote(request.url.path)
+        query = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(f"{origin}{target_path}{query}", status.HTTP_307_TEMPORARY_REDIRECT,
+                                headers={"Referrer-Policy": "no-referrer"})
     headers = {
-        "Content-Security-Policy": SANDBOX_CSP,
+        "Content-Security-Policy": REPORTS_ORIGIN_CSP if own_origin else SANDBOX_CSP,
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "private, max-age=3600",

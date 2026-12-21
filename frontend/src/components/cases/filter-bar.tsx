@@ -199,7 +199,7 @@ function MultiSelect<T extends string>({
         >
           {label}
           {active && (
-            <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">{value.length}</span>
+            <span className="rounded bg-primary px-1 text-[11px] tabular-nums text-primary-foreground">{value.length}</span>
           )}
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
@@ -286,7 +286,7 @@ function FieldsFilter({
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className={cn("gap-1", active && "border-primary/50 bg-primary/5")}>
           Fields
-          {active > 0 && <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">{active}</span>}
+          {active > 0 && <span className="rounded bg-primary px-1 text-[11px] tabular-nums text-primary-foreground">{active}</span>}
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
       </PopoverTrigger>

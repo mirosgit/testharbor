@@ -38,7 +38,7 @@ export default function ProjectsPage() {
   return (
     <main className="mx-auto max-w-5xl overflow-y-auto p-8">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Projects</h1>
+        <h1 className="text-2xl font-medium">Projects</h1>
         <Button onClick={() => setCreating(true)}>
           <Plus /> New project
         </Button>
@@ -67,7 +67,7 @@ export default function ProjectsPage() {
             >
               <Link href={`/projects/${p.id}/cases`} className="absolute inset-0" aria-label={p.name} />
               <div className="flex items-start justify-between gap-2">
-                <h2 className="font-semibold">{p.name}</h2>
+                <h2 className="font-medium">{p.name}</h2>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon-xs" className="relative z-10" aria-label="Project actions">

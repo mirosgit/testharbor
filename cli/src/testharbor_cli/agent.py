@@ -16,7 +16,9 @@ else is refused, so the server can only pick from what the agent offers.
 Catalog (`--catalog FILE`): the tests the agent can run, uploaded when it starts. People sync it
 into cases in TestHarbor after a preview. A job for selected cases then also gets their automation
 keys: the command finds both lists in the JSON file named by TESTHARBOR_SELECTION
-({"case_ids": [...], "automation_keys": [...]}).
+({"case_ids": [...], "automation_keys": [...]}). When the run covers only some roles of a case (a smoke
+run of tests tagged smoke for one role), the file also has "roles": {"<automation key>": ["Admin"]};
+a case not listed there runs in all its roles.
 
 `--report` and `--report-url` may contain `{job_id}`; `--report` may be a glob
 (`reports/t{job_id}/*/junit.xml`): every matching file written during the job is uploaded.
@@ -302,6 +304,15 @@ class _Output:
         return out
 
 
+def selection_data(job: dict) -> dict:  # type: ignore[type-arg]
+    """The TESTHARBOR_SELECTION file: case ids, automation keys and, for cases limited to some roles, those."""
+    data: dict = {"case_ids": job.get("case_ids") or [], "automation_keys": job.get("automation_keys") or []}  # type: ignore[type-arg]
+    roles = {c["key"]: c["roles"] for c in job.get("cases") or [] if c.get("key") and c.get("roles") is not None}
+    if roles:
+        data["roles"] = roles
+    return data
+
+
 def run_job(cfg: AgentConfig, api: Api, job: dict, log=print) -> str:  # type: ignore[no-untyped-def]
     """Run one job to the end. Returns the status sent to the server."""
     job_id, run_id, case_ids = job["id"], job["run_id"], job.get("case_ids") or []
@@ -335,8 +346,7 @@ def run_job(cfg: AgentConfig, api: Api, job: dict, log=print) -> str:  # type: i
     env.update(options)
     selection_dir = tempfile.TemporaryDirectory(prefix="testharbor-")
     selection = Path(selection_dir.name) / "selection.json"
-    selection.write_text(json.dumps({"case_ids": case_ids, "automation_keys": job.get("automation_keys") or []}),
-                         encoding="utf-8")
+    selection.write_text(json.dumps(selection_data(job)), encoding="utf-8")
     env.update({"TESTHARBOR_RUN_ID": str(run_id), "TESTHARBOR_JOB_ID": str(job_id),
                 "TESTHARBOR_CASE_IDS": ",".join(map(str, case_ids)), "TESTHARBOR_SELECTION": str(selection),
                 "FORCE_COLOR": "0", "CI": os.environ.get("CI", "1")})

@@ -15,11 +15,12 @@ export const priorityLabel: Record<Priority, string> = {
   low: "Low",
 };
 
+/** Priority is quiet text: only critical and high stand out, so the urgent rows read first. */
 export const priorityClass: Record<Priority, string> = {
-  critical: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
-  high: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300",
-  medium: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  low: "bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
+  critical: "font-medium text-destructive",
+  high: "font-medium text-foreground",
+  medium: "text-muted-foreground",
+  low: "text-muted-foreground",
 };
 
 export const typeLabel: Record<CaseType, string> = {
@@ -46,12 +47,13 @@ export const stateLabel: Record<CaseState, string> = {
   rejected: "Rejected",
 };
 
-export const stateClass: Record<CaseState, string> = {
-  draft: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  active: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-  pending_review: "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-  outdated: "bg-zinc-100 text-zinc-500 line-through dark:bg-zinc-800 dark:text-zinc-400",
-  rejected: "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300",
+/** State is a dot in the dashboard's state colors plus text; only states that need a person are in full text color. */
+export const stateClass: Record<CaseState, { dot: string; text: string }> = {
+  draft: { dot: "bg-chart-draft", text: "text-muted-foreground" },
+  active: { dot: "bg-chart-active", text: "text-muted-foreground" },
+  pending_review: { dot: "bg-chart-review", text: "text-foreground" },
+  outdated: { dot: "bg-chart-outdated", text: "text-muted-foreground line-through" },
+  rejected: { dot: "bg-chart-rejected", text: "text-foreground" },
 };
 
 export const complexityLabel: Record<AutomationComplexity, string> = {

@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Base, Project, RunCase, Section, TestCase, TestResult, TestRun
+from app.models import Base, Project, ResultStatus, RunCase, Section, TestCase, TestResult, TestRun
 from app.schemas import (
     CaseFilter,
     ResultIn,
@@ -242,32 +242,84 @@ async def resolve_selection(session: AsyncSession, project_id: int, sel: RunSele
     return sorted(ids)
 
 
-async def add_cases_to_run(session: AsyncSession, run_id: int, case_ids: list[int]) -> int:
-    """Add memberships (ignoring ones that exist). Returns how many were new."""
-    if not case_ids:
+def roles_for_tag(case: TestCase, tag: str) -> list[str] | None:
+    """The roles of a case a tag holds for: None when it holds for all of them (a plain tag), [] when the case
+    doesn't have the tag. Roles the case no longer has are left out; the case's spelling wins."""
+    want = tag.strip().casefold()
+    for name, roles in (case.tag_roles or {}).items():
+        if name.casefold() == want:
+            mine = {role_key(r): r for r in case.roles}
+            picked = [mine.get(role_key(r), r) for r in roles if not mine or role_key(r) in mine]
+            return list(dict.fromkeys(picked))
+    return None if any(t.casefold() == want for t in case.tags) else []
+
+
+async def scope_by_tag(
+    session: AsyncSession, case_ids: list[int], tag: str | None
+) -> dict[int, list[str] | None]:
+    """case id -> the roles to cover in a run (None: all). With a tag, cases without it are left out."""
+    if not tag:
+        return dict.fromkeys(case_ids)
+    cases = await session.scalars(select(TestCase).where(TestCase.id.in_(case_ids)))
+    scopes = {c.id: roles_for_tag(c, tag) for c in cases}
+    return {cid: scopes[cid] for cid in case_ids if scopes.get(cid) != []}
+
+
+def _merge_roles(old: list[str] | None, new: list[str] | None) -> list[str] | None:
+    if old is None or new is None:
+        return None
+    seen = {role_key(r) for r in old}
+    return [*old, *(r for r in new if role_key(r) not in seen)]
+
+
+async def add_cases_to_run(
+    session: AsyncSession, run_id: int, cases: list[int] | dict[int, list[str] | None]
+) -> int:
+    """Add memberships: case ids (all their roles), or case id -> roles to cover. A case already in the run
+    keeps its status and gains the roles. Returns how many cases were new."""
+    scopes = cases if isinstance(cases, dict) else dict.fromkeys(cases)
+    if not scopes:
         return 0
-    stmt = (
-        pg_insert(RunCase)
-        .values([{"run_id": run_id, "case_id": cid} for cid in case_ids])
-        .on_conflict_do_nothing()
-        .returning(RunCase.case_id)
-    )
-    return len((await session.execute(stmt)).all())
+    existing = {
+        rc.case_id: rc
+        for rc in await session.scalars(
+            select(RunCase).where(RunCase.run_id == run_id, RunCase.case_id.in_(list(scopes)))
+        )
+    }
+    for case_id, rc in existing.items():
+        merged = _merge_roles(rc.roles, scopes[case_id])
+        if merged != rc.roles:
+            rc.roles = merged
+    new = [{"run_id": run_id, "case_id": cid, "roles": roles} for cid, roles in scopes.items() if cid not in existing]
+    if new:
+        await session.execute(pg_insert(RunCase).values(new).on_conflict_do_nothing())
+    await session.flush()
+    return len(new)
+
+
+def in_scope(roles: list[str] | None, config: str | None) -> bool:
+    """Whether a result in this configuration counts for a run case covering these roles."""
+    return roles is None or not config or role_key(config) in {role_key(r) for r in roles}
 
 
 async def record_result(
-    session: AsyncSession, run_id: int, data: ResultIn, user_id: int | None = None
+    session: AsyncSession, run_id: int, data: ResultIn, user_id: int | None = None, *, sets_status: bool = True
 ) -> TestResult:
-    """Append a result and make it the case's current status in the run."""
+    """Append a result and make it the case's current status in the run. With sets_status=False (a role the
+    run doesn't cover) the result is only kept in the history."""
     result = TestResult(run_id=run_id, user_id=user_id, **data.model_dump())
     session.add(result)
-    stmt = pg_insert(RunCase).values(run_id=run_id, case_id=data.case_id, status=data.status)
-    await session.execute(
-        stmt.on_conflict_do_update(
+    stmt = pg_insert(RunCase).values(
+        run_id=run_id, case_id=data.case_id, status=data.status if sets_status else ResultStatus.untested
+    )
+    if sets_status:
+        stmt = stmt.on_conflict_do_update(
             index_elements=[RunCase.run_id, RunCase.case_id],
             set_={"status": stmt.excluded.status, "updated_at": func.now()},
         )
-    )
+    else:
+        stmt = stmt.on_conflict_do_nothing()
+    await session.execute(stmt)
     await session.flush()
     return result
 

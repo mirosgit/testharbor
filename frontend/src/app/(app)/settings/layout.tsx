@@ -19,7 +19,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     <main className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-5xl gap-8 p-8 md:grid-cols-[180px_1fr]">
         <nav className="grid content-start gap-1" aria-label="Settings">
-          <h1 className="mb-3 text-2xl font-semibold">Settings</h1>
+          <h1 className="mb-3 text-2xl font-medium">Settings</h1>
           {items.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}

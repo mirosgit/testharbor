@@ -99,7 +99,7 @@ function GroupHeader({
         disabled={group.cases.length === 0}
         aria-label={`Select all in ${group.path}`}
       />
-      <h3 className="text-sm font-semibold">{group.path}</h3>
+      <h3 className="text-sm font-medium">{group.path}</h3>
       <span className="text-xs text-muted-foreground">{group.cases.length}</span>
       <button
         type="button"
@@ -181,7 +181,7 @@ function CaseRow({
           <StateBadge state={c.state} />
         </span>
         <span className="hidden w-24 shrink-0 text-xs text-muted-foreground md:block">{typeLabel[c.type]}</span>
-        <PriorityBadge priority={c.priority} className="w-16 shrink-0 justify-center" />
+        <PriorityBadge priority={c.priority} className="w-16 shrink-0" />
         <AutomationIcon status={c.automation_status} />
       </button>
     </div>

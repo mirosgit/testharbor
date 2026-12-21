@@ -89,7 +89,7 @@ const TABS: { id: Tab; label: string; hint: string }[] = [
     hint: "Each new test becomes a case in Pending review, unless you link it to an existing case (similar ones are suggested) or skip it.",
   },
   { id: "link", label: "Link", hint: "Tagged with a case ID in the tests. Only the automation fields of these cases change." },
-  { id: "update", label: "Changed", hint: "Their cases follow the tests and go back to Pending review." },
+  { id: "update", label: "Changed", hint: "Their cases follow the tests and go back to Pending review (not for tags per role only)." },
   { id: "outdated", label: "Removed", hint: "Their tests are gone. The cases are marked Outdated, never deleted." },
 ];
 
@@ -101,6 +101,7 @@ const CHANGE_LABEL: Record<string, string> = {
   expected_result: "expected result",
   roles: "roles",
   tags: "tags",
+  tag_roles: "tags per role",
   automation_key: "automation key",
   automation_status: "automation status",
   state: "back to review",

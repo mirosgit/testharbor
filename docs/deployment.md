@@ -15,7 +15,8 @@ the server's Docker network.
 - A Linux server with Docker Engine and the Compose plugin (v2.24 or newer). 2 GB of RAM is enough
   for small teams.
 - A domain name, for example `testharbor.example.com`, with a DNS **A/AAAA record pointing to the
-  server**.
+  server**. Optionally a second one for the runs' reports, see
+  [Reports domain](#reports-domain-playwright-traces).
 - Ports **80 and 443** open to the internet. Caddy needs both to get and renew certificates.
 
 ## 1. Install
@@ -152,6 +153,26 @@ without a copy. A migration that fails is rolled back as a whole.
 To go back to the previous version after an update: check out the previous commit, then restore the
 `pre-migrate/` dump with `./deploy/restore.sh`, then run `th up -d --build`.
 
+## Reports domain (Playwright traces)
+
+Runs' HTML reports are written by tests, so TestHarbor never runs them on its own origin with access to
+it: there they are sandboxed into an opaque origin. Playwright's trace viewer needs a service worker,
+which can't run there, so traces only download. Give the reports a domain of their own and they open
+there, trace viewer included:
+
+1. Point a second DNS name at the server, for example `reports.example.com`.
+2. Add to `.env`, then `th up -d`:
+
+   ```sh
+   REPORTS_DOMAIN=reports.example.com
+   REPORTS_URL=https://reports.example.com
+   ```
+
+Caddy gets a certificate for it and passes on only `/r/…`. The backend and the frontend refuse
+anything else there, so that origin has no sign-in, no pages and no API. Links to reports on the main
+domain, older ones included, redirect to it. The API also refuses changes that a browser sends from
+another site or a sibling subdomain (`Sec-Fetch-Site`), so a report can't use your session either.
+
 ## Security checklist
 
 - [ ] `SECRET_KEY` and `DB_PASSWORD` are random, and `.env` is `chmod 600`.
@@ -173,6 +194,9 @@ Built-in protections:
 - Invite and reset links are one-time and expire.
 - API tokens are stored only as hashes.
 - Responses carry security headers: CSP, X-Frame-Options and HSTS.
+- Runs' HTML reports are sandboxed: on TestHarbor's domain without an origin, on the reports domain
+  with nothing else there to reach.
+- The API refuses changes a browser sends from another site or subdomain.
 
 ## Admin recovery (on the server)
 

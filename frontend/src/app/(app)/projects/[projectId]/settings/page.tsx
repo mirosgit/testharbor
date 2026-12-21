@@ -24,7 +24,7 @@ export default function ProjectSettingsPage() {
   return (
     <main className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-3xl gap-10 p-6">
-        <h1 className="text-xl font-semibold">Project settings</h1>
+        <h1 className="text-xl font-medium">Project settings</h1>
         {!project ? (
           <Skeleton className="h-64" />
         ) : (
@@ -70,7 +70,7 @@ function General({ project }: { project: Project }) {
         }
       }}
     >
-      <h2 className="text-lg font-semibold">General</h2>
+      <h2 className="text-lg font-medium">General</h2>
       <div className="grid gap-2">
         <Label htmlFor="project-name">Name</Label>
         <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} />
@@ -131,7 +131,7 @@ function Roles({ project }: { project: Project }) {
   return (
     <section className="grid gap-4" data-testid="project-roles">
       <div>
-        <h2 className="text-lg font-semibold">Applicable Roles</h2>
+        <h2 className="text-lg font-medium">Applicable Roles</h2>
         <p className="text-sm text-muted-foreground">
           User roles of the product under test. Cases pick from this list. Renaming a role also renames it in all
           cases; removing it from the list keeps it on cases that already have it.

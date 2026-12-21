@@ -198,6 +198,8 @@ function CaseView({
 }) {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
+  // Plain tags, plus tags that hold for some roles only (shown with those roles).
+  const tagList = [...new Set([...c.tags, ...Object.keys(c.tag_roles ?? {})])];
   const del = useMutation({
     mutationFn: () => api.deleteCase(c.id),
     onSuccess: () => {
@@ -246,10 +248,10 @@ function CaseView({
       <div className="grid min-w-0 gap-6 p-4 sm:p-6 [&>*]:min-w-0">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4" data-testid="case-meta">
           <Meta label="State">
-            <StateBadge state={c.state} />
+            <StateBadge state={c.state} className="text-sm text-foreground" />
           </Meta>
           <Meta label="Priority">
-            <PriorityBadge priority={c.priority} />
+            <PriorityBadge priority={c.priority} className="text-sm" />
           </Meta>
           <Meta label="Type">{typeLabel[c.type]}</Meta>
           <Meta label="Owner">{c.owner ?? <Empty />}</Meta>
@@ -294,12 +296,23 @@ function CaseView({
               </code>
             </Meta>
           )}
-          {c.tags.length > 0 && (
+          {tagList.length > 0 && (
             <Meta label="Tags" className="col-span-full">
               <div className="flex flex-wrap gap-1">
-                {c.tags.map((t) => (
-                  <Tag key={t}>{t}</Tag>
-                ))}
+                {tagList.map((t) => {
+                  const roles = c.tag_roles?.[t];
+                  return (
+                    <Tag key={t}>
+                      {roles?.length ? (
+                        <span title={`${t}: ${roles.join(", ")}`}>
+                          {t} <span className="text-muted-foreground/70">· {shortList(roles)}</span>
+                        </span>
+                      ) : (
+                        t
+                      )}
+                    </Tag>
+                  );
+                })}
               </div>
             </Meta>
           )}
@@ -365,6 +378,11 @@ function CaseView({
   );
 }
 
+/** "Admin, Editor +3": a few names, then how many more. */
+function shortList(items: string[], max = 2) {
+  return items.length > max ? `${items.slice(0, max).join(", ")} +${items.length - max}` : items.join(", ");
+}
+
 function Meta({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={className}>
@@ -377,7 +395,7 @@ function Meta({ label, children, className }: { label: string; children: React.R
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="min-w-0">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -655,7 +673,7 @@ function Field({
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="grid gap-4 border-t pt-5">
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <h3 className="text-sm font-medium">{title}</h3>
       <div className="grid gap-4 sm:grid-cols-2">{children}</div>
     </section>
   );

@@ -109,6 +109,12 @@ function ExecuteBody({
           <span className="font-mono">{rc.key}</span>· {rc.section_path.replaceAll(" > ", " › ")}
         </SheetDescription>
         <SheetTitle className="text-lg leading-snug">{rc.title}</SheetTitle>
+        {rc.roles && (
+          <p className="text-xs text-muted-foreground">
+            This run covers the case as <span className="font-medium text-foreground">{rc.roles.join(", ")}</span>;
+            results in other roles stay in the history but don&apos;t change its status.
+          </p>
+        )}
         <div className="flex items-center gap-2 pt-1 text-sm">
           <span className="text-muted-foreground">Current:</span>
           <StatusBadge status={rc.status} />
@@ -300,7 +306,7 @@ function ErrorText({ text }: { text: string }) {
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="min-w-0">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   );

@@ -28,8 +28,18 @@ from app.models import (
     TestCase,
     TestRun,
 )
-from app.schemas import AgentClaim, AgentOut, JobControl, JobDetail, JobFinish, JobIn, JobOut, JobProgress
-from app.services import add_cases_to_run, ensure_open, get_or_404
+from app.schemas import (
+    AgentClaim,
+    AgentOut,
+    JobCase,
+    JobControl,
+    JobDetail,
+    JobFinish,
+    JobIn,
+    JobOut,
+    JobProgress,
+)
+from app.services import add_cases_to_run, ensure_open, get_or_404, scope_by_tag
 
 router = APIRouter(prefix="/api", tags=["automation jobs"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -115,7 +125,21 @@ async def start_job(project_id: int, body: JobIn, session: Session, principal: C
         )
         session.add(run)
         await session.flush()
-    await add_cases_to_run(session, run.id, case_ids)
+    if body.role_tag:
+        if not case_ids:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                                f"Pick the cases to run in their roles tagged {body.role_tag!r}")
+        scopes = await scope_by_tag(session, case_ids, body.role_tag)
+        if not scopes:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"None of these cases is tagged {body.role_tag!r}")
+        case_ids = list(scopes)
+    else:
+        # Cases already in the run keep the roles it covers (a rerun of a smoke run stays a smoke run).
+        present = set(await session.scalars(
+            select(RunCase.case_id).where(RunCase.run_id == run.id, RunCase.case_id.in_(case_ids))
+        )) if case_ids else set()
+        scopes = {cid: None for cid in case_ids if cid not in present}
+    await add_cases_to_run(session, run.id, scopes)
 
     target = " ".join(body.agent.split()) if body.agent else None
     job = AutomationJob(project_id=project_id, run_id=run.id, case_ids=case_ids, params=body.params,
@@ -213,12 +237,15 @@ async def claim_job(project_id: int, body: AgentClaim, session: Session, princip
     job.started_at = job.heartbeat_at = _now()
     await session.commit()
     await session.refresh(job, ["requested_by"])
-    keys = list(await session.scalars(
-        select(TestCase.automation_key)
-        .where(TestCase.id.in_(job.case_ids), TestCase.automation_key.is_not(None))
+    rows = (await session.execute(
+        select(TestCase.id, TestCase.automation_key, RunCase.roles)
+        .join(RunCase, (RunCase.case_id == TestCase.id) & (RunCase.run_id == job.run_id), isouter=True)
+        .where(TestCase.id.in_(job.case_ids))
         .order_by(TestCase.id)
-    )) if job.case_ids else []
-    return JobOut.model_validate(job).model_copy(update={"automation_keys": keys})
+    )).all() if job.case_ids else []
+    cases = [JobCase(id=i, key=key, roles=roles) for i, key, roles in rows]
+    keys = [c.key for c in cases if c.key]
+    return JobOut.model_validate(job).model_copy(update={"automation_keys": keys, "cases": cases})
 
 
 @router.post("/automation/jobs/{job_id}/progress", response_model=JobControl)

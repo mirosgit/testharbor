@@ -14,6 +14,7 @@ if not TEST_DB.rsplit("/", 1)[-1].split("?")[0].endswith("_test"):
 # Must happen before the app (and its engine) is imported.
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ["SEED_DEMO"] = "false"
+os.environ["REPORTS_URL"] = ""  # reports on the app's origin unless a test sets it
 
 from collections.abc import AsyncIterator  # noqa: E402
 from pathlib import Path  # noqa: E402

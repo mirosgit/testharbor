@@ -41,6 +41,7 @@ from app.services import (
     parse_case_ref,
     record_result,
     resolve_selection,
+    scope_by_tag,
     run_stats,
     section_paths,
     tree_order,
@@ -140,9 +141,10 @@ def _run_order(sort: str, order: str) -> list:  # type: ignore[type-arg]
 
 @router.post("/projects/{project_id}/runs", response_model=RunOut, status_code=status.HTTP_201_CREATED)
 async def create_run(project_id: int, body: RunIn, session: Session, principal: CurrentPrincipal) -> RunOut:
-    """Create a manual run. Cases come from `case_ids`, `suite_id`, `section_ids` and/or `filter`."""
+    """Create a manual run. Cases come from `case_ids`, `suite_id`, `section_ids` and/or `filter`; with
+    `role_tag` only the cases with that tag, each in the roles the tag holds for."""
     await get_or_404(session, Project, project_id)
-    case_ids = await resolve_selection(session, project_id, body)
+    cases = await scope_by_tag(session, await resolve_selection(session, project_id, body), body.role_tag)
     run = TestRun(
         project_id=project_id,
         name=body.name,
@@ -152,7 +154,7 @@ async def create_run(project_id: int, body: RunIn, session: Session, principal: 
     )
     session.add(run)
     await session.flush()
-    await add_cases_to_run(session, run.id, case_ids)
+    await add_cases_to_run(session, run.id, cases)
     await session.commit()
     await session.refresh(run, ["created_by"])
     return await run_out(session, run)
@@ -213,7 +215,8 @@ async def list_run_cases(
     run = await get_or_404(session, TestRun, run_id)
     latest = _latest_results(run_ids=[run_id])
     stmt = (
-        select(RunCase.status.label("current"), TestCase, latest, User.name.label("recorded_by"))
+        select(RunCase.status.label("current"), RunCase.roles.label("run_roles"), TestCase, latest,
+               User.name.label("recorded_by"))
         .join(TestCase, TestCase.id == RunCase.case_id)
         .outerjoin(latest, (latest.c.case_id == RunCase.case_id) & (latest.c.rn == 1))
         .outerjoin(User, User.id == latest.c.user_id)
@@ -243,6 +246,7 @@ async def list_run_cases(
             section_id=r.TestCase.section_id,
             section_path=paths.get(r.TestCase.section_id, ""),
             status=r.current,
+            roles=r.run_roles,
             result_count=r.n or 0,
             last_result=_result_from_row(r, run.report_url),
         )
@@ -254,7 +258,8 @@ async def list_run_cases(
 async def add_run_cases(run_id: int, body: RunSelection, session: Session) -> RunOut:
     run = await get_or_404(session, TestRun, run_id)
     ensure_open(run)
-    await add_cases_to_run(session, run.id, await resolve_selection(session, run.project_id, body))
+    selected = await resolve_selection(session, run.project_id, body)
+    await add_cases_to_run(session, run.id, await scope_by_tag(session, selected, body.role_tag))
     await session.commit()
     return await run_out(session, run)
 

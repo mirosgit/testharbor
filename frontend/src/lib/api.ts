@@ -116,6 +116,7 @@ export const api = {
       name?: string;
       case_ids?: number[];
       only_failed?: boolean;
+      role_tag?: string;
       params?: RunParams;
       agent?: string;
       branch?: string;
@@ -237,6 +238,8 @@ export const api = {
   createToken: (name: string) =>
     request<ApiToken & { token: string }>("/api/tokens", json("POST", { name })),
   revokeToken: (id: number) => request<void>(`/api/tokens/${id}`, json("DELETE")),
+  deleteToken: (id: number) => request<void>(`/api/tokens/${id}?purge=true`, json("DELETE")),
+  deleteRevokedTokens: () => request<{ deleted: number }>("/api/tokens/revoked", json("DELETE")),
   importJunit: (
     projectId: number,
     files: File[],

@@ -5,9 +5,14 @@ An agent uploads the report's folder as a zip (`PUT /api/runs/{id}/report`); it 
 signed with SECRET_KEY: it can't be guessed, and every file of the report is reached under it, so
 the report's own relative links (screenshots, traces) work without the session cookie.
 
-A report is HTML and JavaScript made by the tests, so it is served sandboxed (CSP `sandbox` without
-`allow-same-origin`): it runs in an opaque origin and can't read TestHarbor's cookies, storage or
-API. Trace viewers that need a service worker don't work there; traces can still be downloaded.
+A report is HTML and JavaScript made by the tests, so on the app's origin it is served sandboxed (CSP
+`sandbox` without `allow-same-origin`): it runs in an opaque origin and can't read TestHarbor's cookies,
+storage or API. Playwright's trace viewer needs a service worker, which an opaque origin can't register.
+
+With REPORTS_URL set, reports live on that second origin instead (the app's `/r/…` redirects there). It
+holds nothing but reports: the backend and the frontend's proxy answer 404 to anything else on it, so it
+has no session, no pages and no API. Only there the sandbox also allows the same origin, and the trace
+viewer works.
 """
 
 from __future__ import annotations
@@ -16,8 +21,10 @@ import shutil
 import stat
 import uuid
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import IO
+from urllib.parse import urlsplit
 
 from itsdangerous import BadSignature, URLSafeSerializer
 
@@ -28,6 +35,40 @@ SANDBOX_CSP = (
     "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals; "
     "frame-ancestors 'self'"
 )
+# On the reports' own origin (REPORTS_URL), which has no session or API to protect.
+REPORTS_ORIGIN_CSP = (
+    "sandbox allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads "
+    "allow-modals; frame-ancestors 'self'"
+)
+
+
+def _host(netloc: str, scheme: str) -> str:
+    """host[:port] in lower case, without the scheme's default port."""
+    netloc = netloc.strip().lower()
+    default = {"http": ":80", "https": ":443"}.get(scheme)
+    return netloc[: -len(default)] if default and netloc.endswith(default) else netloc
+
+
+def reports_origin() -> str | None:
+    """REPORTS_URL as scheme://host[:port], or None when reports are served on the app's origin."""
+    url = get_settings().reports_url.strip()
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ValueError(f"REPORTS_URL must be an http(s) URL, got {url!r}")
+    return f"{parts.scheme}://{_host(parts.netloc, parts.scheme)}"
+
+
+def on_reports_origin(headers: Mapping[str, str]) -> bool:
+    """Whether a request came to REPORTS_URL's host (as the browser sent it: Next and Caddy forward the
+    original Host as X-Forwarded-Host)."""
+    origin = reports_origin()
+    if origin is None:
+        return False
+    host = (headers.get("x-forwarded-host") or headers.get("host") or "").split(",")[0]
+    origin_scheme, _, origin_host = origin.partition("://")
+    return _host(host, origin_scheme) == origin_host
 
 
 # A sandboxed page has no storage: reading localStorage throws, and report apps (Playwright's) stop. This

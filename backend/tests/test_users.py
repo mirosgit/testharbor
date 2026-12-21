@@ -211,6 +211,30 @@ async def test_tokens_are_per_user(client: AsyncClient, tester: AsyncClient) -> 
     assert (await client.delete(f"/api/tokens/{mine['id']}")).status_code == 204
 
 
+async def test_tokens_can_be_deleted(client: AsyncClient, tester: AsyncClient) -> None:
+    mine = (await tester.post("/api/tokens", json={"name": "old ci"})).json()
+    kept = (await tester.post("/api/tokens", json={"name": "live ci"})).json()
+    admins = (await client.post("/api/tokens", json={"name": "admin old"})).json()
+    await tester.delete(f"/api/tokens/{mine['id']}")
+    await client.delete(f"/api/tokens/{admins['id']}")
+
+    # A tester clears only their own revoked tokens; active ones stay.
+    assert (await tester.delete("/api/tokens/revoked")).json() == {"deleted": 1}
+    assert [t["name"] for t in (await tester.get("/api/tokens")).json()] == ["live ci"]
+    assert "admin old" in [t["name"] for t in (await client.get("/api/tokens")).json()]
+    assert (await client.delete("/api/tokens/revoked")).json() == {"deleted": 1}
+
+    # One token, active or not, is deleted with ?purge=true; a stranger gets 404.
+    assert (await client.post("/api/tokens", json={"name": "x"})).status_code == 201
+    other = next(t for t in (await client.get("/api/tokens")).json() if t["name"] == "x")
+    assert (await tester.delete(f"/api/tokens/{other['id']}?purge=true")).status_code == 404
+    assert (await tester.delete(f"/api/tokens/{kept['id']}?purge=true")).status_code == 204
+    assert (await tester.get("/api/tokens")).json() == []
+    async with _client() as bot:
+        r = await bot.get("/api/projects", headers={"Authorization": f"Bearer {kept['token']}"})
+        assert r.status_code == 401
+
+
 async def test_token_acts_as_owner_and_dies_with_deactivation(client: AsyncClient, tester: AsyncClient) -> None:
     token = (await tester.post("/api/tokens", json={"name": "ci"})).json()["token"]
     headers = {"Authorization": f"Bearer {token}"}

@@ -1,18 +1,23 @@
 "use client";
 
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import dynamic from "next/dynamic";
 
 import { cn } from "@/lib/utils";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Textarea } from "./ui/textarea";
 
+// The parser is a large chunk: fetched the first time some Markdown is shown, not with every page.
+const MarkdownRender = dynamic(() => import("./markdown-render"), {
+  ssr: false,
+  loading: () => null,
+});
+
 export function Markdown({ children, className }: { children: string; className?: string }) {
   if (!children?.trim()) return null;
   return (
     <div className={cn("markdown text-sm", className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown>
+      <MarkdownRender>{children}</MarkdownRender>
     </div>
   );
 }

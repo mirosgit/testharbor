@@ -18,10 +18,13 @@ services:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (openssl rand -hex 32)}
       SECURE_COOKIES: "true"
       SEED_DEMO: ${SEED_DEMO:-false}
+      REPORTS_URL: ${REPORTS_URL:-}  # e.g. https://reports.example.com, with REPORTS_DOMAIN for Caddy
 
   frontend:
     restart: unless-stopped
     ports: !reset []
+    environment:
+      REPORTS_URL: ${REPORTS_URL:-}
 
   caddy:
     image: caddy:2.11-alpine
@@ -29,6 +32,9 @@ services:
     depends_on: [frontend]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env, e.g. testharbor.example.com}
+      # The reports' own domain (REPORTS_URL's host). Unset: a plain-HTTP name nothing points to, so Caddy
+      # neither gets a certificate nor answers for it.
+      REPORTS_DOMAIN: ${REPORTS_DOMAIN:-http://reports.invalid}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"

@@ -370,3 +370,51 @@ test("Admins delete several runs at once", async ({ page }) => {
   await expect(page.getByTestId("run-row")).toHaveCount(1);
   await expect(page.getByTestId("run-row")).toContainText("Keep me");
 });
+
+test("Smoke run: each case only in the roles it is a smoke test for", async ({ page }) => {
+  await login(page);
+  const { project } = await seedProject(page.request, ["Manual check"]);
+  const test_ = (key: string, title: string, extra: object) => ({
+    key, title, path: ["Orders"], description: "", preconditions: "", steps: [], roles: ["Admin", "Editor"],
+    case_ids: [], ...extra,
+  });
+  const preview = await (
+    await page.request.put(`/api/projects/${project.id}/automation/catalog`, {
+      data: { agent: "qa-box", tests: [
+        test_("t::order", "Order is placed", { tags: ["smoke", "regression"], tag_roles: { smoke: ["Admin"] } }),
+        test_("t::export", "Orders are exported", { tags: ["regression"] }),
+      ] },
+    })
+  ).json();
+  await page.request.post(`/api/projects/${project.id}/automation/catalog/apply`, { data: { uploaded_at: preview.uploaded_at } });
+  const suites: { id: number; name: string }[] = await (await page.request.get(`/api/projects/${project.id}/suites`)).json();
+  const autotests = suites.find((s) => s.name === "Autotests")!;
+
+  // The case card says which role the tag is for.
+  await page.goto(`/projects/${project.id}/cases?suite=${autotests.id}`);
+  await page.getByTestId("case-row").filter({ hasText: "Order is placed" }).getByText("Order is placed").click();
+  await expect(page.getByTestId("case-meta")).toContainText("smoke · Admin");
+  await page.keyboard.press("Escape");
+
+  // A smoke run of the whole suite takes the smoke case only, in its smoke role.
+  await page.getByRole("button", { name: "Create run" }).click();
+  await page.getByLabel("Name").fill("Smoke");
+  await page.getByRole("radio", { name: /Whole suite/ }).check();
+  await page.getByRole("checkbox", { name: "Smoke only" }).check();
+  await page.getByRole("button", { name: "Create run" }).last().click();
+  await expect(page.getByRole("heading", { name: "Smoke" })).toBeVisible();
+  const rows = page.getByTestId("run-case-row");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Order is placed");
+  await expect(rows.first()).toContainText("Admin");
+
+  // Its autotests run the case in that role only.
+  await page.getByRole("button", { name: "Run autotests" }).click();
+  await page.getByRole("radio", { name: /Untested cases/ }).check();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  const job = await (
+    await page.request.post(`/api/projects/${project.id}/automation/claim`, { data: { agent: "qa-box" } })
+  ).json();
+  expect(job.cases).toEqual([{ id: expect.any(Number), key: "t::order", roles: ["Admin"] }]);
+  await page.request.post(`/api/automation/jobs/${job.id}/cancel`);
+});

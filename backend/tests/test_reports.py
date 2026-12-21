@@ -86,3 +86,54 @@ async def test_unsafe_or_broken_reports_are_refused(client: AsyncClient, make, r
     assert stored == {f"{run['id']}/index.html"}
     monkeypatch.setattr(get_settings(), "max_report_mb", 0)
     assert (await _upload(client, run["id"], make_zip({"index.html": b"x" * 10}))).status_code == 422
+
+
+async def test_reports_on_their_own_origin(client: AsyncClient, make, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """With REPORTS_URL the app's /r/… links redirect there; only there a report gets a real origin
+    (for the trace viewer's service worker), and that origin serves nothing but reports."""
+    from httpx import ASGITransport
+
+    from app.main import app
+
+    p, s, sec = await make.tree()
+    run = (await client.post(f"/api/projects/{p['id']}/runs", json={"name": "R"})).json()
+    url = (await _upload(client, run["id"], make_zip({"index.html": b"<h1>r</h1>", "trace/a b.zip": b"zip"}))
+           ).json()["report_url"]
+    monkeypatch.setattr(get_settings(), "reports_url", "http://reports.test:80/")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://app.test") as on_app:
+        r = await on_app.get(url.replace("index.html", "trace/a%20b.zip"), params={"x": "1"})
+        assert r.status_code == 307
+        assert r.headers["location"] == "http://reports.test" + url.replace("index.html", "trace/a%20b.zip?x=1")
+        # A forged token isn't redirected.
+        assert (await on_app.get(url.replace("/r/", "/r/x"))).status_code == 404
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://reports.test") as on_reports:
+        page = await on_reports.get(url)
+        assert page.status_code == 200 and page.text.endswith("<h1>r</h1>")
+        assert "allow-same-origin" in page.headers["content-security-policy"]
+        assert page.headers["content-security-policy"].startswith("sandbox allow-scripts")
+        # Through Next's rewrite the browser's host comes as X-Forwarded-Host.
+        via_next = await on_reports.get(url, headers={"host": "backend:8000", "x-forwarded-host": "reports.test"})
+        assert via_next.status_code == 200 and "allow-same-origin" in via_next.headers["content-security-policy"]
+        # No API, docs or anything else there, signed in or not.
+        on_reports.cookies.update(client.cookies)
+        assert (await on_reports.get("/api/health")).status_code == 404
+        assert (await on_reports.get(f"/api/runs/{run['id']}")).status_code == 404
+        assert (await on_reports.post("/api/auth/login", json={})).status_code == 404
+        assert (await on_reports.get("/docs")).status_code == 404
+
+
+async def test_the_api_refuses_changes_from_other_sites(client: AsyncClient, make) -> None:  # type: ignore[no-untyped-def]
+    """A page on a sibling subdomain (the reports') or another site can't change anything with the cookie."""
+    p, s, sec = await make.tree()
+    for site in ("same-site", "cross-site"):
+        r = await client.post(f"/api/projects/{p['id']}/runs", json={"name": "R"}, headers={"sec-fetch-site": site})
+        assert r.status_code == 403, site
+        r = await client.delete(f"/api/projects/{p['id']}", headers={"sec-fetch-site": site})
+        assert r.status_code == 403, site
+    # Reads, the app's own requests and clients that aren't browsers still work.
+    assert (await client.get(f"/api/projects/{p['id']}", headers={"sec-fetch-site": "cross-site"})).status_code == 200
+    r = await client.post(f"/api/projects/{p['id']}/runs", json={"name": "R"}, headers={"sec-fetch-site": "same-origin"})
+    assert r.status_code in (200, 201)
+    assert (await client.post(f"/api/projects/{p['id']}/runs", json={"name": "R2"})).status_code in (200, 201)

@@ -59,7 +59,7 @@ export default function RunsPage() {
     <main className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl p-6">
         <div className="mb-4 flex items-center gap-4">
-          <h1 className="text-xl font-semibold">Test runs</h1>
+          <h1 className="text-xl font-medium">Test runs</h1>
           <div className="flex rounded-md border p-0.5 text-sm">
             {TABS.map((t) => (
               <button
@@ -191,7 +191,7 @@ export default function RunsPage() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-lg font-semibold tabular-nums">{passRate(r.stats)}%</div>
+                  <div className="text-lg font-medium tabular-nums">{passRate(r.stats)}%</div>
                   <div className="text-xs text-muted-foreground">
                     passed · {percentDone(r.stats)}% done
                   </div>
