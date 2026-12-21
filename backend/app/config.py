@@ -19,6 +19,16 @@ class Settings(BaseSettings):
     # Only there do they get a real origin, which Playwright's trace viewer needs. Empty: the app's origin, fully
     # sandboxed (traces only download).
     reports_url: str = ""
+    # Keep the reports in an S3 bucket instead of reports_dir: AWS S3 or a compatible store (MinIO, Cloudflare R2,
+    # Backblaze B2…). Empty bucket: the local folder. TestHarbor still serves them; the bucket stays private.
+    s3_bucket: str = ""
+    s3_prefix: str = "reports/"
+    s3_endpoint_url: str = ""  # empty for AWS; e.g. https://<account>.r2.cloudflarestorage.com, http://minio:9000
+    s3_region: str = ""
+    # Empty: boto3's own lookup (AWS_* variables, an instance or task role).
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_force_path_style: bool = False  # the bucket in the path, not the host name (MinIO and some others)
 
 
 @lru_cache

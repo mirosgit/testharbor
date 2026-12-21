@@ -37,6 +37,7 @@ Backend map (`backend/app/`):
 | Shared queries (filters, sorting helpers, `record_result`, `remember_roles`) | `services.py` |
 | CSV import (aliases, value mapping, BrowserStack/TestRail) | `case_import.py` |
 | Report parsing | `junit.py`, `playwright_report.py` |
+| Runs' HTML reports: upload, signed links, sandbox | `reports.py`; where they're kept (local folder or S3) in `report_storage.py` |
 | Login, sessions, API tokens | `auth.py` |
 | Admin commands | `manage.py` |
 | Endpoints | `routers/*.py`; `jobs.py` handles "Run autotests" jobs and agents |

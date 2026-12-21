@@ -33,6 +33,8 @@ from any framework, link tests to cases with `C123` IDs, and see manual and CI r
 - **Bulk edit.** Select cases and change state, priority, type, automation fields, owner or sprint,
   or add/remove tags and roles on all of them at once.
 - **Light and dark theme**, or follow the system setting.
+- **Works on phones and tablets.** A bottom tab bar on phones, the section tree in a drawer, and run
+  pages laid out for touch.
 - **Manual test runs.** Create a run from a whole suite, from chosen sections, from the current
   filter, or from selected cases. A case that was forgotten can be added to an open run later
   (**Add cases**: search, single cases or whole sections), marked New, and run right away: executed by
@@ -102,8 +104,7 @@ docker compose exec backend python -m app.manage create-admin
 Open **http://localhost:3000** and sign in. A demo project with about 30 cases and six weeks of runs is
 created on first start, so the dashboard has something to show. Invite your testers from **Settings › Users**.
 
-**On a server for your team**, follow **[docs/deployment.md](docs/deployment.md)**. It covers HTTPS
-on your domain, the security checklist, backups and updates.
+**On a server for your team**, see [Run it on your own server](#run-it-on-your-own-server) below.
 
 The API docs are at http://localhost:3000/docs. They are also served directly by the backend at
 http://localhost:8000/docs.
@@ -121,12 +122,96 @@ Copy `.env.example` to `.env` and adjust the values. Compose picks the file up a
 | `REPORTS_URL` | `http://127.0.0.1:<FRONTEND_PORT>` | Runs' HTML reports open on this second origin, so Playwright's trace viewer works. Locally, open TestHarbor itself at `localhost`. Empty: reports stay sandboxed on TestHarbor's origin and traces only download |
 | `DOMAIN` | — | Production only: the domain Caddy serves over HTTPS |
 | `REPORTS_DOMAIN` | — | Production only: the reports' domain (`REPORTS_URL`'s host) |
+| `S3_BUCKET` | — | Keep the runs' HTML reports in this S3 bucket instead of the `reports-data` volume. With `S3_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PREFIX` and `S3_FORCE_PATH_STYLE`; see [Reports in S3](docs/deployment.md#reports-in-s3) |
 
 User accounts are not configured through environment variables. Create admins with
 `python -m app.manage create-admin`, and invite everyone else from the UI.
 
 Data is kept in the `db-data` volume. `docker compose down` keeps your data, while
 `docker compose down -v` deletes it.
+
+## Run it on your own server
+
+One instance serves one team, over HTTPS on its own domain. The full guide, with the security
+checklist, restores and troubleshooting, is **[docs/deployment.md](docs/deployment.md)**. This is the
+short version.
+
+### What you need
+
+- **A Linux server** with Docker Engine and the Compose plugin (v2.24 or newer). 2 GB of
+  RAM are enough for a small team. See [Disk space](#disk-space) for the disk.
+- **A domain name**, for example `testharbor.example.com`, with a DNS A/AAAA record pointing to the
+  server.
+- **Ports 80 and 443** open to the internet, so Caddy can get and renew the HTTPS certificate. Keep
+  everything else except SSH closed.
+
+There is nothing else to set up: no external database, no mail server, and object storage only if you
+want it (see [Disk space](#disk-space)). Postgres, the app, HTTPS (Caddy with Let's Encrypt) and the
+daily backups all run in the same Compose stack.
+
+### Steps
+
+```sh
+sudo mkdir -p /opt/testharbor && sudo chown "$USER" /opt/testharbor
+git clone https://github.com/mirosgit/testharbor.git /opt/testharbor
+cd /opt/testharbor
+cp .env.example .env && chmod 600 .env
+```
+
+Set these in `.env`:
+
+```sh
+DOMAIN=testharbor.example.com
+SECRET_KEY=        # openssl rand -hex 32
+DB_PASSWORD=       # openssl rand -hex 24  (only applied on the first start)
+SEED_DEMO=false
+```
+
+Then start it and create the first admin:
+
+```sh
+make prod-up       # Postgres, backend, frontend, Caddy and the backup service
+make prod-admin    # asks for the admin's email, name and password
+```
+
+Without `make`, run `mkdir -p backups`, then
+`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`, then
+`docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backend python -m app.manage create-admin`.
+
+Open `https://testharbor.example.com`. The first start can take a minute while Caddy gets the
+certificate. Invite your testers from **Settings › Users**.
+
+The production stack refuses to start without `DOMAIN`, `SECRET_KEY` and `DB_PASSWORD`, and only
+Caddy is reachable from outside.
+
+**Updating:** `git pull`, then `make prod-up`. Migrations run by themselves. When an update brings
+any, the database is dumped first.
+
+**Optional:**
+- A second domain for the runs' HTML reports, so Playwright's trace viewer opens in the browser
+  ([Reports domain](docs/deployment.md#reports-domain-playwright-traces)).
+- The server runner, which runs autotests from a branch you pick
+  (`make prod-runner`, [docs/runner.md](docs/runner.md)).
+
+### Disk space
+
+Runs' HTML reports (Playwright's, with screenshots, videos and traces) are stored on the server's disk
+by default, in the `reports-data` volume, one report per run. A report can be up to 500 MB unpacked,
+and it is kept until its run is deleted.
+
+Plan the disk for the reports and for their backups:
+- Every daily backup holds a full archive of all reports. With the default retention, up to about
+  17 archives are kept (7 daily, 4 weekly and 6 monthly).
+- Set `BACKUP_REPORTS=false` to back up only the database. The results stay in the backups; only
+  the HTML reports are left out.
+- Point `BACKUP_DIR` at a second disk or a network share, and copy the backups off the server
+  (see [Backups](docs/deployment.md#5-backups)).
+- To free space, delete old runs. Their reports are deleted with them.
+
+**Or keep the reports in S3.** Set `S3_BUCKET` (plus the endpoint and keys) and the reports go to the
+bucket instead of the disk. It works with AWS S3 and S3-compatible stores such as Cloudflare R2,
+Backblaze B2 or MinIO. TestHarbor still serves the reports itself, so the bucket stays private. See
+[Reports in S3](docs/deployment.md#reports-in-s3).
 
 ## Connect your automated tests
 

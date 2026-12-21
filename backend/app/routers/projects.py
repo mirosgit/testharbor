@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,4 +107,4 @@ async def delete_project(project_id: int, session: Session) -> None:
     run_ids = list(await session.scalars(select(TestRun.id).where(TestRun.project_id == project_id)))
     await session.delete(project)
     await session.commit()
-    delete_reports(run_ids)
+    await run_in_threadpool(delete_reports, run_ids)

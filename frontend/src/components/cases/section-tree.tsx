@@ -107,7 +107,10 @@ function TreeNode({
       >
         <button
           type="button"
-          className={cn("mt-[7px] rounded p-0.5 text-muted-foreground hover:text-foreground", !hasChildren && "invisible")}
+          className={cn(
+            "mt-[7px] rounded p-0.5 text-muted-foreground hover:text-foreground pointer-coarse:mt-1.5 pointer-coarse:p-1.5",
+            !hasChildren && "invisible",
+          )}
           onClick={() => toggle(node.id)}
           aria-label={isCollapsed ? "Expand" : "Collapse"}
         >
@@ -115,7 +118,7 @@ function TreeNode({
         </button>
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-start gap-1.5 py-1.5 text-left"
+          className="flex min-w-0 flex-1 items-start gap-1.5 py-1.5 text-left pointer-coarse:py-2.5"
           onClick={() => onSelect(node.id)}
           title={node.name}
         >
@@ -123,10 +126,11 @@ function TreeNode({
           <span className="min-w-0 break-words">{node.name}</span>
         </button>
         {/* The count and the ⋯ button share one cell that is always as wide as the wider of the two, so hovering
-            a row never changes the room left for its name (which would re-wrap it and shift the rows below). */}
-        <div className="mt-1 grid shrink-0 place-items-center">
+            a row never changes the room left for its name (which would re-wrap it and shift the rows below).
+            Touch screens have no hover, so there both are always shown side by side. */}
+        <div className="mt-1 grid shrink-0 place-items-center pointer-coarse:flex pointer-coarse:items-center">
           <span
-            className="col-start-1 row-start-1 px-1 text-xs text-muted-foreground tabular-nums group-hover:invisible group-has-[:focus-visible]:invisible group-has-[[data-state=open]]:invisible"
+            className="col-start-1 row-start-1 px-1 text-xs text-muted-foreground tabular-nums group-hover:invisible group-has-[:focus-visible]:invisible group-has-[[data-state=open]]:invisible pointer-coarse:visible!"
           >
             {node.totalCases}
           </span>
@@ -135,7 +139,7 @@ function TreeNode({
               <Button
                 variant="ghost"
                 size="icon-xs"
-                className="col-start-1 row-start-1 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 data-[state=open]:opacity-100"
+                className="col-start-1 row-start-1 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 data-[state=open]:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100"
                 aria-label={`Actions for ${node.name}`}
               >
                 <MoreHorizontal />

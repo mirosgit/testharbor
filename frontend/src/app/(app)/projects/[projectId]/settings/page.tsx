@@ -23,7 +23,7 @@ export default function ProjectSettingsPage() {
 
   return (
     <main className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-3xl gap-10 p-6">
+      <div className="mx-auto grid max-w-3xl grid-cols-1 gap-10 p-4 sm:p-6">
         <h1 className="text-xl font-medium">Project settings</h1>
         {!project ? (
           <Skeleton className="h-64" />

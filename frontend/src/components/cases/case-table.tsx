@@ -91,7 +91,7 @@ function GroupHeader({
   return (
     <div
       ref={setNodeRef}
-      className={cn("mb-1.5 flex items-center gap-2 rounded px-2 py-0.5", isOver && "bg-primary/10")}
+      className={cn("mb-1.5 flex items-center gap-2 rounded px-2 py-0.5 pointer-coarse:py-1", isOver && "bg-primary/10")}
     >
       <Checkbox
         checked={checked}
@@ -99,12 +99,12 @@ function GroupHeader({
         disabled={group.cases.length === 0}
         aria-label={`Select all in ${group.path}`}
       />
-      <h3 className="text-sm font-medium">{group.path}</h3>
+      <h3 className="min-w-0 text-sm font-medium break-words">{group.path}</h3>
       <span className="text-xs text-muted-foreground">{group.cases.length}</span>
       <button
         type="button"
         onClick={onAddCase}
-        className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        className="ml-auto inline-flex shrink-0 items-center gap-1 rounded text-xs whitespace-nowrap text-muted-foreground hover:text-foreground pointer-coarse:-my-1 pointer-coarse:px-1.5 pointer-coarse:py-2"
       >
         <Plus className="size-3.5" /> Add case
       </button>
@@ -151,7 +151,7 @@ function CaseRow({
       data-testid="case-row"
       data-case-id={c.id}
       className={cn(
-        "group relative flex items-center gap-2 bg-card px-2 py-1.5 text-sm hover:bg-muted/50",
+        "group relative flex items-center gap-2 bg-card px-2 py-1.5 text-sm hover:bg-muted/50 pointer-coarse:py-2.5",
         selected && "bg-primary/5",
         active && "bg-primary/10",
         dragging && "opacity-40",
@@ -163,15 +163,17 @@ function CaseRow({
         {...drag.listeners}
         {...drag.attributes}
         type="button"
-        className="cursor-grab text-muted-foreground/50 hover:text-muted-foreground active:cursor-grabbing"
+        // Phones scroll with the same gesture, so there cases move with "Move to…" instead.
+        className="hidden cursor-grab text-muted-foreground/50 hover:text-muted-foreground active:cursor-grabbing md:block"
         aria-label={`Drag ${c.key}`}
       >
         <GripVertical className="size-4" />
       </button>
       <Checkbox checked={selected} onCheckedChange={onToggle} aria-label={`Select ${c.key}`} />
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">{c.key}</span>
-        <span className="min-w-0 flex-1 truncate">{c.title}</span>
+        <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground sm:w-14">{c.key}</span>
+        {/* Phones: up to two lines of the title instead of a few letters. */}
+        <span className="line-clamp-2 min-w-0 flex-1 break-words sm:line-clamp-none sm:truncate">{c.title}</span>
         <span className="hidden shrink-0 gap-1 lg:flex">
           {c.tags.slice(0, 3).map((t) => (
             <Tag key={t}>{t}</Tag>
@@ -180,8 +182,8 @@ function CaseRow({
         <span className="hidden w-28 shrink-0 md:block">
           <StateBadge state={c.state} />
         </span>
-        <span className="hidden w-24 shrink-0 text-xs text-muted-foreground md:block">{typeLabel[c.type]}</span>
-        <PriorityBadge priority={c.priority} className="w-16 shrink-0" />
+        <span className="hidden w-24 shrink-0 text-xs text-muted-foreground lg:block">{typeLabel[c.type]}</span>
+        <PriorityBadge priority={c.priority} className="shrink-0 sm:w-16" />
         <AutomationIcon status={c.automation_status} />
       </button>
     </div>

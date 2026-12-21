@@ -5,6 +5,8 @@
     docker compose exec backend python -m app.manage unlock --email anna@example.com
     docker compose exec backend python -m app.manage list-users
     docker compose exec backend python -m app.manage create-agent-token   # a token for a test runner
+    docker compose exec backend python -m app.manage check-s3             # S3_* settings work
+    docker compose exec backend python -m app.manage copy-reports-to-s3   # move reports from the volume to S3
 
 For scripts, pass the password on stdin with `--password-stdin` (use `exec -T`).
 """
@@ -130,6 +132,58 @@ async def create_agent_token(args: argparse.Namespace) -> None:
         print("Revoke it in Settings › API tokens of that user, or create another one with this command.")
 
 
+def _s3_storage():  # type: ignore[no-untyped-def]
+    from app.report_storage import S3Storage, get_storage
+
+    storage = get_storage()
+    if not isinstance(storage, S3Storage):
+        raise Abort("S3_BUCKET is not set: reports are kept in the local folder")
+    return storage
+
+
+async def check_s3(_: argparse.Namespace) -> None:
+    from app.report_storage import StorageError
+
+    storage = _s3_storage()
+    try:
+        storage.check()
+    except StorageError as e:
+        raise Abort(str(e)) from e
+    print(f"OK: wrote, read and deleted a test object in {storage.where()}")
+
+
+async def copy_reports_to_s3(args: argparse.Namespace) -> None:
+    """Copy the reports kept in the local folder (REPORTS_DIR) to the bucket, e.g. after turning S3 on. A run whose
+    report is already in the bucket is skipped: it was copied before, or uploaded again since the switch."""
+    import shutil
+
+    from app.report_storage import LocalStorage, StorageError
+
+    storage = _s3_storage()
+    root = LocalStorage().root
+    folders = sorted((p for p in root.iterdir() if p.is_dir() and p.name.isdigit()), key=lambda p: int(p.name)) \
+        if root.is_dir() else []
+    if not folders:
+        print(f"No reports in {root}")
+        return
+    failed = 0
+    for i, folder in enumerate(folders, 1):
+        try:
+            done = "already in the bucket" if storage.has_report(int(folder.name)) else "copied"
+            if done == "copied":
+                storage.save(int(folder.name), folder)
+        except StorageError as e:
+            failed += 1
+            print(f"[{i}/{len(folders)}] run {folder.name}: {e}", file=sys.stderr)
+            continue
+        if args.remove_local:
+            shutil.rmtree(folder)
+        print(f"[{i}/{len(folders)}] run {folder.name}: {done}{', removed locally' if args.remove_local else ''}")
+    if failed:
+        raise Abort(f"{failed} of {len(folders)} reports were not copied; run the command again to retry")
+    print(f"Done: {len(folders)} reports in {storage.where()}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m app.manage", description="TestHarbor account management")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -157,6 +211,12 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--name", default="test runner", help="what the token is for (shown in the token list)")
     t.add_argument("--quiet", action="store_true", help="print only the token")
     t.set_defaults(func=create_agent_token)
+
+    sub.add_parser("check-s3", help="check that the S3_* settings can write, read and delete in the bucket"
+                   ).set_defaults(func=check_s3)
+    c3 = sub.add_parser("copy-reports-to-s3", help="copy the runs' reports from the local folder to the S3 bucket")
+    c3.add_argument("--remove-local", action="store_true", help="delete each local report once it is in the bucket")
+    c3.set_defaults(func=copy_reports_to_s3)
     return p
 
 

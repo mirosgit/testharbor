@@ -39,12 +39,12 @@ export function PriorityBadge({ priority, className }: { priority: Priority; cla
 
 const automationIcon = { automated: Bot, manual: Hand, to_be_automated: Hourglass };
 
-export function AutomationIcon({ status }: { status: AutomationStatus }) {
+export function AutomationIcon({ status, className }: { status: AutomationStatus; className?: string }) {
   const Icon = automationIcon[status];
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex text-muted-foreground" aria-label={automationLabel[status]}>
+        <span className={cn("inline-flex text-muted-foreground", className)} aria-label={automationLabel[status]}>
           <Icon className="size-4" />
         </span>
       </TooltipTrigger>

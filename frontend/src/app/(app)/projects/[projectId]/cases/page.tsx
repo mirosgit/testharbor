@@ -13,8 +13,10 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
+  ChevronDown,
   Download,
   FolderPlus,
+  FolderTree,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -35,7 +37,7 @@ import { RunAutotestsDialog } from "@/components/runs/autotests";
 import { MoveDialog } from "@/components/cases/move-dialog";
 import { Pager, SortMenu, type SortOption, type SortState } from "@/components/sort-menu";
 import { SectionTree } from "@/components/cases/section-tree";
-import { SidebarResizeHandle, sidebarGrid, useSidebarWidth } from "@/components/cases/sidebar-resize";
+import { SidebarResizeHandle, sidebarGrid, sidebarGridClass, useSidebarWidth } from "@/components/cases/sidebar-resize";
 import { CaseHistory } from "@/components/runs/case-history";
 import { CreateRunButton } from "@/components/runs/create-run-dialog";
 import { ConfirmDialog, NameDialog } from "@/components/dialogs";
@@ -54,8 +56,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
+import { useMediaQuery, WIDE } from "@/lib/media";
 import { buildTree, flatten, type SectionNode } from "@/lib/tree";
 import {
   AUTOMATION_PROGRESSES,
@@ -139,6 +143,12 @@ function CasesWorkspace() {
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
   const columns = sidebarGrid(sidebarWidth);
   const projectId = Number(pid);
+  // Below `lg` the sections panel is a drawer; it closes by itself when the window gets wide.
+  const wide = useMediaQuery(WIDE, true);
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    if (wide) setDrawer(false);
+  }, [wide]);
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -361,11 +371,11 @@ function CasesWorkspace() {
   // --- Render -------------------------------------------------------------------------
   if (suitesQ.isLoading) {
     return (
-      <div className="grid h-full" style={columns}>
-        <div className="border-r p-3">
+      <div className={`${sidebarGridClass} h-full`} style={columns}>
+        <div className="hidden border-r p-3 lg:block">
           <Skeleton className="h-8" />
         </div>
-        <div className="p-6">
+        <div className="p-4 lg:p-6">
           <Skeleton className="h-64" />
         </div>
       </div>
@@ -385,113 +395,146 @@ function CasesWorkspace() {
     );
   }
 
+  // Actions from the drawer close it first, so their dialog or sheet isn't stacked on top of it.
+  const fromPanel = (f: () => void) => () => {
+    setDrawer(false);
+    f();
+  };
+  const sectionsPanel = (
+    <>
+      <div className="flex items-center gap-1 border-b p-2">
+        <Select
+          value={suiteId ? String(suiteId) : undefined}
+          onValueChange={(v) => {
+            setSelected(new Set());
+            setParams({ suite: v, section: null, case: null });
+          }}
+        >
+          <SelectTrigger size="sm" className="min-w-0 flex-1 bg-background" aria-label="Suite">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {suites.map((s) => (
+              <SelectItem key={s.id} value={String(s.id)}>
+                {s.name} <span className="text-muted-foreground">({s.case_count})</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Suite actions">
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem onSelect={fromPanel(() => setDialog({ kind: "newSuite" }))}>
+              <Plus /> New suite
+            </DropdownMenuItem>
+            {suite && (
+              <>
+                <DropdownMenuItem onSelect={fromPanel(() => setDialog({ kind: "renameSuite", suite }))}>
+                  Edit suite
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={fromPanel(() => setDialog({ kind: "import" }))}>
+                  <Upload /> Import cases…
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href={api.exportUrl(suite.id, "csv")} download>
+                    <Download /> Export CSV
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href={api.exportUrl(suite.id, "json")} download>
+                    <Download /> Export JSON
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={fromPanel(() => setDialog({ kind: "deleteSuite", suite }))}
+                >
+                  <Trash2 /> Delete suite
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <CatalogSyncStrip projectId={projectId} onApplied={refresh} />
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {sectionsQ.isLoading ? (
+          <div className="grid gap-2">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-6" />
+            ))}
+          </div>
+        ) : (
+          <SectionTree
+            tree={tree}
+            totalCases={suite?.case_count ?? 0}
+            selectedId={sectionId}
+            onSelect={(id) => {
+              setParams({ section: id });
+              setDrawer(false);
+            }}
+            actions={{
+              onAddSection: (parentId) => fromPanel(() => setDialog({ kind: "newSection", parentId }))(),
+              onAddCase: (id) => fromPanel(() => addCase(id))(),
+              onRename: (section) => fromPanel(() => setDialog({ kind: "renameSection", section }))(),
+              onDelete: (section) => fromPanel(() => setDialog({ kind: "deleteSection", section }))(),
+            }}
+          />
+        )}
+      </div>
+      <div className="border-t p-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start"
+          onClick={fromPanel(() => setDialog({ kind: "newSection", parentId: null }))}
+        >
+          <FolderPlus /> New section
+        </Button>
+      </div>
+    </>
+  );
+
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragIds([])}>
-      <div className="grid h-full" style={columns}>
-        {/* Left: suite picker + section tree */}
-        <aside className="relative flex min-h-0 flex-col border-r bg-muted/20">
-          <div className="flex items-center gap-1 border-b p-2">
-            <Select
-              value={suiteId ? String(suiteId) : undefined}
-              onValueChange={(v) => {
-                setSelected(new Set());
-                setParams({ suite: v, section: null, case: null });
-              }}
-            >
-              <SelectTrigger size="sm" className="min-w-0 flex-1 bg-background" aria-label="Suite">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {suites.map((s) => (
-                  <SelectItem key={s.id} value={String(s.id)}>
-                    {s.name} <span className="text-muted-foreground">({s.case_count})</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Suite actions">
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem onSelect={() => setDialog({ kind: "newSuite" })}>
-                  <Plus /> New suite
-                </DropdownMenuItem>
-                {suite && (
-                  <>
-                    <DropdownMenuItem onSelect={() => setDialog({ kind: "renameSuite", suite })}>
-                      Edit suite
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => setDialog({ kind: "import" })}>
-                      <Upload /> Import cases…
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <a href={api.exportUrl(suite.id, "csv")} download>
-                        <Download /> Export CSV
-                      </a>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <a href={api.exportUrl(suite.id, "json")} download>
-                        <Download /> Export JSON
-                      </a>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "deleteSuite", suite })}>
-                      <Trash2 /> Delete suite
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-          <CatalogSyncStrip projectId={projectId} onApplied={refresh} />
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            {sectionsQ.isLoading ? (
-              <div className="grid gap-2">
-                {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-6" />
-                ))}
-              </div>
-            ) : (
-              <SectionTree
-                tree={tree}
-                totalCases={suite?.case_count ?? 0}
-                selectedId={sectionId}
-                onSelect={(id) => setParams({ section: id })}
-                actions={{
-                  onAddSection: (parentId) => setDialog({ kind: "newSection", parentId }),
-                  onAddCase: (id) => addCase(id),
-                  onRename: (section) => setDialog({ kind: "renameSection", section }),
-                  onDelete: (section) => setDialog({ kind: "deleteSection", section }),
-                }}
-              />
-            )}
-          </div>
-          <div className="border-t p-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start"
-              onClick={() => setDialog({ kind: "newSection", parentId: null })}
-            >
-              <FolderPlus /> New section
-            </Button>
-          </div>
+      <div className={`${sidebarGridClass} h-full`} style={columns}>
+        {/* Left: suite picker + section tree (a drawer below lg, see the Sheet further down) */}
+        <aside className="relative hidden min-h-0 flex-col border-r bg-muted/20 lg:flex">
+          {wide && sectionsPanel}
           <SidebarResizeHandle width={sidebarWidth} onResize={setSidebarWidth} />
         </aside>
 
         {/* Right: toolbar + case list */}
-        <main className="flex min-h-0 flex-col">
-          <div className="grid gap-3 border-b px-6 py-3">
-            <div className="flex items-center gap-3">
-              <h1 className="truncate text-lg font-medium">{sectionTitle}</h1>
-              <span className="text-sm text-muted-foreground">
+        {/* Short screens (a phone on its side): the toolbar scrolls away with the list instead of staying. */}
+        <main className="flex min-h-0 flex-col [@media(max-height:500px)]:overflow-y-auto">
+          <div className="grid grid-cols-1 gap-3 border-b px-4 py-3 lg:px-6">
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* Below lg the title opens the sections drawer. */}
+              <button
+                type="button"
+                onClick={() => setDrawer(true)}
+                className="-mx-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted lg:hidden"
+                aria-label="Choose a section"
+                data-testid="sections-drawer-trigger"
+              >
+                <FolderTree className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0">
+                  <span className="block truncate text-[11px] leading-tight text-muted-foreground">{suite?.name}</span>
+                  <span className="block truncate text-base leading-tight font-medium">{sectionTitle}</span>
+                </span>
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+              <h1 className="hidden truncate text-lg font-medium lg:block">{sectionTitle}</h1>
+              <span className="shrink-0 text-sm whitespace-nowrap text-muted-foreground">
                 {casesQ.data ? `${casesQ.data.total} cases` : ""}
               </span>
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-2">
                 <CreateRunButton
                   projectId={projectId}
                   suiteId={suiteId}
@@ -500,19 +543,24 @@ function CasesWorkspace() {
                   selectedIds={selectedIds}
                   visibleCount={casesQ.data?.total ?? 0}
                 />
-                <Button size="sm" onClick={() => addCase()}>
-                  <Plus /> Add case
+                <Button size="sm" onClick={() => addCase()} aria-label="Add case">
+                  <Plus /> <span className="hidden sm:inline">Add case</span>
+                  <span className="sm:hidden">Add</span>
                 </Button>
               </div>
             </div>
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <FilterBar value={filters} onChange={setFilters} tags={tags} fields={fieldOptions} values={caseValues} />
-              </div>
-              <SortMenu options={CASE_SORT_OPTIONS} value={sort} onChange={setSort} hint="Within each section" />
-            </div>
+            <FilterBar
+              value={filters}
+              onChange={setFilters}
+              tags={tags}
+              fields={fieldOptions}
+              values={caseValues}
+              trailing={
+                <SortMenu options={CASE_SORT_OPTIONS} value={sort} onChange={setSort} hint="Within each section" />
+              }
+            />
             {selectedIds.length > 0 && (
-              <div className="flex items-center gap-2 rounded-md bg-primary/5 px-3 py-1.5 text-sm">
+              <div className="flex flex-wrap items-center gap-2 rounded-md bg-primary/5 px-3 py-1.5 text-sm">
                 <span className="font-medium">{selectedIds.length} selected</span>
                 <Button variant="outline" size="xs" onClick={() => setDialog({ kind: "bulkEdit" })}>
                   <Pencil /> Edit
@@ -533,7 +581,7 @@ function CasesWorkspace() {
             )}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-6 [@media(max-height:500px)]:flex-none [@media(max-height:500px)]:overflow-visible">
             {casesQ.isLoading || sectionsQ.isLoading ? (
               <div className="grid gap-2">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -583,6 +631,18 @@ function CasesWorkspace() {
           </div>
         )}
       </DragOverlay>
+
+      {!wide && (
+        <Sheet open={drawer} onOpenChange={setDrawer}>
+          <SheetContent side="left" className="w-[85vw] max-w-sm gap-0 p-0 sm:max-w-sm">
+            <SheetHeader className="border-b pr-12">
+              <SheetTitle>Sections</SheetTitle>
+              <SheetDescription className="sr-only">Pick a suite and a section to list its cases.</SheetDescription>
+            </SheetHeader>
+            <div className="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">{sectionsPanel}</div>
+          </SheetContent>
+        </Sheet>
+      )}
 
       <CaseSheet
         state={sheet}

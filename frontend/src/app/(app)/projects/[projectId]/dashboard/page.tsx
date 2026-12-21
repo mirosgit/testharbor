@@ -82,7 +82,7 @@ function DashboardView() {
 
   return (
     <main className="h-full overflow-y-auto bg-muted/30">
-      <div className="mx-auto grid max-w-7xl gap-4 p-4 sm:gap-5 sm:p-6">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 p-4 sm:gap-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-xl font-medium">Dashboard</h1>

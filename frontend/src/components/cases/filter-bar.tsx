@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -99,12 +99,15 @@ export function FilterBar({
   tags,
   fields = [],
   values,
+  trailing,
 }: {
   value: Filters;
   onChange: (f: Filters) => void;
   tags: string[];
   fields?: FieldValues[];
   values?: CaseValues;
+  /** Shown at the end of the filters, e.g. the sort menu. */
+  trailing?: ReactNode;
 }) {
   // Debounce the search box; other filters apply immediately.
   const [q, setQ] = useState(value.q);
@@ -116,8 +119,10 @@ export function FilterBar({
   }, [q, value, onChange]);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative w-64">
+    // Phones: the search takes the full width, and the filters scroll sideways in one row under it.
+    // From `sm` the chip row is `display: contents`, so everything wraps in one line as before.
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="relative w-full sm:w-64">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={q}
@@ -127,50 +132,53 @@ export function FilterBar({
           aria-label="Search cases"
         />
       </div>
-      <MultiSelect
-        label="Priority"
-        options={PRIORITIES.map((p) => [p, priorityLabel[p]])}
-        value={value.priority}
-        onChange={(priority) => onChange({ ...value, priority })}
-      />
-      <MultiSelect
-        label="Type"
-        options={CASE_TYPES.map((t) => [t, typeLabel[t]])}
-        value={value.type}
-        onChange={(type) => onChange({ ...value, type })}
-      />
-      <MultiSelect
-        label="Automation"
-        options={AUTOMATION_STATUSES.map((a) => [a, automationLabel[a]])}
-        value={value.automation_status}
-        onChange={(automation_status) => onChange({ ...value, automation_status })}
-      />
-      <MultiSelect
-        label="Tags"
-        options={tags.map((t) => [t, t])}
-        value={value.tags}
-        onChange={(t) => onChange({ ...value, tags: t })}
-        emptyText="No tags in this project"
-      />
-      <FieldsFilter
-        options={fieldOptions(fields, values)}
-        value={{
-          ...Object.fromEntries(BUILTIN.map((k) => [k, value[k] as string[]])),
-          ...Object.fromEntries(Object.entries(value.fields).map(([k, v]) => [CUSTOM + k, v])),
-        }}
-        onChange={(sel) => {
-          const next: Filters = { ...value, fields: {} };
-          for (const k of BUILTIN) (next[k] as string[]) = sel[k] ?? [];
-          for (const [k, v] of Object.entries(sel))
-            if (k.startsWith(CUSTOM) && v.length) next.fields[k.slice(CUSTOM.length)] = v;
-          onChange(next);
-        }}
-      />
-      {isFiltered(value) && (
-        <Button variant="ghost" size="sm" onClick={() => onChange(emptyFilters)}>
-          <X /> Clear
-        </Button>
-      )}
+      <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:contents">
+        <MultiSelect
+          label="Priority"
+          options={PRIORITIES.map((p) => [p, priorityLabel[p]])}
+          value={value.priority}
+          onChange={(priority) => onChange({ ...value, priority })}
+        />
+        <MultiSelect
+          label="Type"
+          options={CASE_TYPES.map((t) => [t, typeLabel[t]])}
+          value={value.type}
+          onChange={(type) => onChange({ ...value, type })}
+        />
+        <MultiSelect
+          label="Automation"
+          options={AUTOMATION_STATUSES.map((a) => [a, automationLabel[a]])}
+          value={value.automation_status}
+          onChange={(automation_status) => onChange({ ...value, automation_status })}
+        />
+        <MultiSelect
+          label="Tags"
+          options={tags.map((t) => [t, t])}
+          value={value.tags}
+          onChange={(t) => onChange({ ...value, tags: t })}
+          emptyText="No tags in this project"
+        />
+        <FieldsFilter
+          options={fieldOptions(fields, values)}
+          value={{
+            ...Object.fromEntries(BUILTIN.map((k) => [k, value[k] as string[]])),
+            ...Object.fromEntries(Object.entries(value.fields).map(([k, v]) => [CUSTOM + k, v])),
+          }}
+          onChange={(sel) => {
+            const next: Filters = { ...value, fields: {} };
+            for (const k of BUILTIN) (next[k] as string[]) = sel[k] ?? [];
+            for (const [k, v] of Object.entries(sel))
+              if (k.startsWith(CUSTOM) && v.length) next.fields[k.slice(CUSTOM.length)] = v;
+            onChange(next);
+          }}
+        />
+        {isFiltered(value) && (
+          <Button variant="ghost" size="sm" onClick={() => onChange(emptyFilters)}>
+            <X /> Clear
+          </Button>
+        )}
+        {trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
+      </div>
     </div>
   );
 }

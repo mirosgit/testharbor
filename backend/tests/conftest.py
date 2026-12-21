@@ -15,6 +15,7 @@ if not TEST_DB.rsplit("/", 1)[-1].split("?")[0].endswith("_test"):
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ["SEED_DEMO"] = "false"
 os.environ["REPORTS_URL"] = ""  # reports on the app's origin unless a test sets it
+os.environ["S3_BUCKET"] = ""  # reports in a local folder unless a test sets up a (mocked) bucket
 
 from collections.abc import AsyncIterator  # noqa: E402
 from pathlib import Path  # noqa: E402

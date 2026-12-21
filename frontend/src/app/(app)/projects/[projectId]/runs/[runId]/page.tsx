@@ -177,7 +177,7 @@ function RunView() {
 
   return (
     <main className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-6xl p-6">
+      <div className="mx-auto max-w-6xl p-4 sm:p-6">
         <Link
           href={`/projects/${projectId}/runs`}
           className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -201,7 +201,7 @@ function RunView() {
                     </span>
                   )}
                 </div>
-                <h1 className="mt-1 text-2xl font-medium">{run.name}</h1>
+                <h1 className="mt-1 text-xl font-medium break-words sm:text-2xl">{run.name}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                   <span>
                     Created {timeAgo(run.created_at)}
@@ -261,7 +261,7 @@ function RunView() {
             {run.description && <Markdown className="text-muted-foreground">{run.description}</Markdown>}
 
             <div className="grid gap-3 rounded-lg border p-4">
-              <div className="flex items-end gap-6">
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
                 <div>
                   <div className="text-3xl font-medium tabular-nums">{passRate(run.stats)}%</div>
                   <div className="text-xs text-muted-foreground">passed of executed</div>
@@ -291,8 +291,8 @@ function RunView() {
         )}
 
         <AutotestsPanel projectId={projectId} runId={runId} onDone={invalidate} />
-        <div className="mb-3 flex items-center gap-2">
-          <div className="relative w-64">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={q}
@@ -309,7 +309,7 @@ function RunView() {
             </Button>
           )}
           {selected.size > 0 && !readOnly && (
-            <div className="ml-auto flex items-center gap-2 text-sm">
+            <div className="flex w-full items-center gap-2 rounded-md bg-primary/5 px-3 py-1 text-sm sm:ml-auto sm:w-auto sm:bg-transparent sm:p-0">
               <span className="font-medium">{selected.size} selected</span>
               <StatusMenu label="Set status" onPick={(status) => setStatuses.mutate({ ids: [...selected], status })} />
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
@@ -360,7 +360,7 @@ function RunView() {
                       aria-label={`Select all in ${path}`}
                     />
                   )}
-                  <h3 className="text-sm font-medium">{path}</h3>
+                  <h3 className="min-w-0 text-sm font-medium break-words">{path}</h3>
                   <span className="text-xs text-muted-foreground">{cases.length}</span>
                 </div>
                 <div className="divide-y rounded-md border">
@@ -369,7 +369,7 @@ function RunView() {
                       key={c.case_id}
                       data-testid="run-case-row"
                       className={cn(
-                        "flex items-center gap-3 px-2 py-1.5 text-sm hover:bg-muted/50",
+                        "flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-muted/50 sm:gap-3 pointer-coarse:py-2.5",
                         openCaseId === c.case_id && "bg-primary/10",
                       )}
                     >
@@ -390,7 +390,7 @@ function RunView() {
                       <button
                         type="button"
                         onClick={() => setOpenCase(c.case_id)}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left sm:gap-3"
                       >
                         <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground sm:w-14">{c.key}</span>
                         <span className="min-w-0 flex-1">
@@ -420,18 +420,20 @@ function RunView() {
                           ) : null}
                         </span>
                         {c.result_count > 1 && (
-                          <span className="shrink-0 text-xs text-muted-foreground">{c.result_count} results</span>
+                          <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                            {c.result_count} results
+                          </span>
                         )}
                         <PriorityBadge priority={c.priority} className="hidden w-16 shrink-0 sm:inline-flex" />
-                        <AutomationIcon status={c.automation_status} />
+                        <AutomationIcon status={c.automation_status} className="hidden sm:inline-flex" />
                       </button>
-                      <span className="flex w-5 shrink-0 justify-center">
+                      <span className="hidden w-5 shrink-0 justify-center has-[a]:flex sm:flex">
                         {c.last_result?.report_link && (
                           <ReportLink href={c.last_result.report_link} label={`Open ${c.key} in the report`} />
                         )}
                       </span>
                       {readOnly ? (
-                        <StatusBadge status={c.status} className="w-24 justify-center" />
+                        <StatusBadge status={c.status} className="w-20 justify-center sm:w-24" />
                       ) : (
                         <StatusMenu
                           current={c.status}
@@ -544,7 +546,10 @@ function StatusMenu({
       <DropdownMenuTrigger asChild>
         {current ? (
           <button type="button" aria-label={`Status: ${statusLabel[current]}`} className="shrink-0">
-            <StatusBadge status={current} className="w-24 justify-center hover:ring-2 hover:ring-ring/30" />
+            <StatusBadge
+              status={current}
+              className="w-20 justify-center hover:ring-2 hover:ring-ring/30 sm:w-24 pointer-coarse:py-1"
+            />
           </button>
         ) : (
           <Button variant="outline" size="sm">

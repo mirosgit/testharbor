@@ -570,3 +570,50 @@ answer in 10–200 ms. Two fixes:
 
 Left as is: the dashboard takes ~1 s with 500 000 results in its period (the flaky-tests window query), and
 responses are compressed by Caddy in production (`encode zstd gzip`), not by the backend.
+
+## Reports in S3
+
+Runs' HTML reports can be kept in an S3 bucket (AWS or compatible: R2, B2, MinIO…) instead of the `reports-data`
+volume, for servers whose disk would fill up with Playwright videos and traces. Off unless `S3_BUCKET` is set.
+
+- **Storage seam.** `report_storage.py` has `LocalStorage` (the old behaviour) and `S3Storage` (boto3), picked by
+  `get_storage()`. `reports.py` still validates and unpacks the zip, into the storage's staging folder (next to the
+  reports for local, so the finished upload is one rename; a temp folder for S3), then calls `save()`.
+- **Still served by TestHarbor.** `/r/<token>/…` reads from the bucket (`head_object`, then the body); there are no
+  presigned URLs. Those would bypass the sandbox CSP and the reports' origin, and a report's relative links
+  (screenshots, traces) wouldn't work across separately signed URLs. The bucket stays private.
+- **Range requests** are passed to S3 for non-HTML files (a single range; anything else sends the whole file), so
+  videos in Playwright's report can seek. HTML pages are read whole, as before, for the storage shim.
+- **Replacing a report** writes the new files over the old keys first, then deletes the keys it no longer has, so
+  the report never goes missing in between. Uploads run 16 at a time.
+- **Errors.** An S3 failure on upload is a 502 with the bucket and the reason; on opening a report, a 502. Deleting
+  runs deletes their reports after the commit, off the event loop; an S3 error there is logged, not raised. The
+  backend checks the bucket on start (write, read, delete a small object) and logs the result without failing.
+- **`manage check-s3`** runs the same check; **`manage copy-reports-to-s3 [--remove-local]`** copies reports
+  uploaded before the switch.
+- **Backups** don't cover the bucket (versioning or replication there); the database, with every result, is still
+  backed up.
+- **Tests:** moto for the API flow, ranges, replacement, deletion and a broken bucket. Also checked by hand against
+  a real S3-compatible server (SeaweedFS), including a multipart upload of a 10 MB file.
+
+## Phones and tablets
+
+The web UI works on phones and tablets (checked at 360, 390, 820 and 1180 px wide, and a phone on its side).
+
+- **Navigation.** Below `md` (768 px) the project's sections are a bottom tab bar (`MobileTabBar` in
+  `app-header.tsx`), padded above the home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`), and the
+  header keeps the project switcher, theme and account menu. The page is `h-dvh`, so mobile browsers' toolbars
+  don't hide its bottom.
+- **Test cases.** Below `lg` (1024 px) the suite picker and section tree open in a drawer from the title
+  ("Public API › All cases ▾"); picking a section or an action closes it. The search takes the full width and the
+  filters scroll sideways in one row. Phones have no drag handles (the drag would fight scrolling): cases move with
+  Move to…. Titles wrap to two lines instead of being cut to a few letters. On short screens (≤ 500 px high) the
+  toolbar scrolls away with the list.
+- **Runs.** A run row is a card on phones: name and pass rate on top, the progress bar across under them. A run's
+  case rows drop the automation icon and result count there.
+- **Touch.** On coarse pointers rows are taller, and controls shown on hover (the section tree's ⋯) are always
+  visible. Fields are 16 px on phones so iOS doesn't zoom into them (an unlayered rule in `globals.css`, so it wins
+  over `text-sm`).
+- **Layout rule.** A `grid` without columns sizes its one column to the content, so a long code line or a row of
+  filter chips widens the page on a phone; page grids say `grid-cols-1` (`minmax(0, 1fr)`).
+- **Test:** `e2e/tests/mobile.spec.ts` (tab bar, sections drawer, runs; no page wider than the phone).

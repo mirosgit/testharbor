@@ -19,16 +19,18 @@ from __future__ import annotations
 
 import shutil
 import stat
-import uuid
 import zipfile
 from collections.abc import Mapping
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import IO
 from urllib.parse import urlsplit
 
 from itsdangerous import BadSignature, URLSafeSerializer
 
 from app.config import get_settings
+from app.report_storage import StorageError, StoredFile, delete_reports, get_storage
+
+__all__ = ["StorageError", "delete_reports"]  # re-exported for the routers
 
 MAX_FILES = 20_000
 SANDBOX_CSP = (
@@ -98,10 +100,6 @@ class ReportError(ValueError):
     pass
 
 
-def reports_dir() -> Path:
-    return Path(get_settings().reports_dir)
-
-
 def _signer() -> URLSafeSerializer:
     return URLSafeSerializer(get_settings().secret_key, salt="th-report")
 
@@ -131,7 +129,8 @@ def safe_member(name: str) -> PurePosixPath | None:
 
 
 def store_report(run_id: int, archive: IO[bytes], page: str) -> str:
-    """Unpack a report zip for a run (replacing an earlier one); returns the page's path inside it."""
+    """Unpack a report zip for a run (replacing an earlier one) into the report storage; returns the page's path
+    inside it. Raises ReportError for a bad zip, StorageError when the storage fails."""
     limit = get_settings().max_report_mb * 1024 * 1024
     page_path = safe_member(page)
     if page_path is None:
@@ -149,9 +148,8 @@ def store_report(run_id: int, archive: IO[bytes], page: str) -> str:
         names = {str(p) for m in members if (p := safe_member(m.filename))}
         if str(page_path) not in names:
             raise ReportError(f"The report has no {page_path}")
-        root = reports_dir()
-        root.mkdir(parents=True, exist_ok=True)
-        tmp = root / f".upload-{run_id}-{uuid.uuid4().hex}"
+        storage = get_storage()
+        tmp = storage.staging_dir(run_id)
         try:
             written = 0
             for m in members:
@@ -166,26 +164,13 @@ def store_report(run_id: int, archive: IO[bytes], page: str) -> str:
                         if written > limit:  # sizes in the zip's directory can lie
                             raise ReportError(f"The report is larger than {get_settings().max_report_mb} MB unpacked")
                         out.write(chunk)
-            final = root / str(run_id)
-            shutil.rmtree(final, ignore_errors=True)
-            tmp.rename(final)
+            storage.save(run_id, tmp)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     return str(page_path)
 
 
-def report_file(run_id: int, path: str) -> Path | None:
+def report_file(run_id: int, path: str) -> StoredFile | None:
     """A file of a run's report, or None if it doesn't exist or is outside the report."""
-    base = (reports_dir() / str(run_id)).resolve()
     rel = safe_member(path)
-    if rel is None:
-        return None
-    target = base.joinpath(*rel.parts).resolve()
-    if not target.is_relative_to(base) or not target.is_file():
-        return None
-    return target
-
-
-def delete_reports(run_ids: list[int]) -> None:
-    for run_id in run_ids:
-        shutil.rmtree(reports_dir() / str(int(run_id)), ignore_errors=True)
+    return get_storage().find(run_id, rel) if rel is not None else None

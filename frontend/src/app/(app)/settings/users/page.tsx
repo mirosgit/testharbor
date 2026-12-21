@@ -66,14 +66,14 @@ export default function UsersPage() {
   return (
     <div className="grid gap-10">
       <section className="grid gap-4">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
           <div>
             <h2 className="text-lg font-medium">Users</h2>
             <p className="text-sm text-muted-foreground">
               Testers work with cases, runs and their own API tokens. Admins can also manage users and delete projects.
             </p>
           </div>
-          <Button size="sm" onClick={() => setInviting(true)}>
+          <Button size="sm" className="self-start sm:self-auto" onClick={() => setInviting(true)}>
             <UserPlus /> Invite user
           </Button>
         </div>
@@ -82,9 +82,12 @@ export default function UsersPage() {
         ) : (
           <div className="divide-y rounded-lg border" data-testid="users">
             {usersQ.data?.map((u) => (
-              <div key={u.id} className={cn("flex items-center gap-4 px-4 py-3 text-sm", !u.is_active && "opacity-50")}>
+              <div
+                key={u.id}
+                className={cn("flex items-center gap-2 px-3 py-3 text-sm sm:gap-4 sm:px-4", !u.is_active && "opacity-50")}
+              >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 font-medium">
+                  <div className="flex flex-wrap items-center gap-x-2 font-medium">
                     {u.name}
                     {u.id === me?.id && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
                     {u.locked && (
@@ -104,7 +107,7 @@ export default function UsersPage() {
                   disabled={u.id === me?.id || !u.is_active}
                   onValueChange={(role) => update.mutate({ id: u.id, body: { role: role as Role } })}
                 >
-                  <SelectTrigger size="sm" className="w-28" aria-label={`Role of ${u.name}`}>
+                  <SelectTrigger size="sm" className="w-24 sm:w-28" aria-label={`Role of ${u.name}`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -170,7 +173,7 @@ export default function UsersPage() {
         ) : (
           <div className="divide-y rounded-lg border" data-testid="invites">
             {invitesQ.data.map((i) => (
-              <div key={i.id} className="flex items-center gap-4 px-4 py-2.5 text-sm">
+              <div key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-sm sm:flex-nowrap sm:px-4">
                 <span className="w-16 text-xs text-muted-foreground">{i.purpose === "reset" ? "Reset" : "Invite"}</span>
                 <span className="min-w-0 flex-1 truncate">{i.email}</span>
                 <span className="text-xs text-muted-foreground capitalize">{i.role}</span>
